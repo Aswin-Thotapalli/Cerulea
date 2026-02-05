@@ -7,7 +7,6 @@ import { db } from '@/db/client';
 import { projects } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 
-export const dynamic = 'force-dynamic';
 
 // GET /api/projects/:id/blueprint
 // Returns the saved blueprint (parsed if stored as TEXT)
