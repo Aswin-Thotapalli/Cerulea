@@ -1,4 +1,7 @@
 // apps/frontend/src/app/api/projects/[id]/blueprint/route.ts
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
 import { NextResponse } from 'next/server';
 import { db } from '@/db/client';
 import { projects } from '@/db/schema';
