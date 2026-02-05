@@ -1,22 +1,33 @@
-"use client";
+'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Box,
-  Button,
-  Divider,
-  LinearProgress,
-  Paper,
-  Stack,
-  Typography,
+  Box, Button, Divider, LinearProgress, Paper, Stack, Typography, 
+  Grid, Chip, Fade, IconButton, Tooltip, Alert, CircularProgress
 } from "@mui/material";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import RocketLaunchIcon from "@mui/icons-material/RocketLaunch";
-import SaveIcon from "@mui/icons-material/Save";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import { IconButton } from "@mui/material";
+import { useTheme, styled, alpha } from "@mui/material/styles";
+import { useStudio } from "@/context/StudioContext";
 
+// Icons
+import ArrowBackIcon from "@mui/icons-material/KeyboardArrowLeft";
+import RocketLaunchIcon from "@mui/icons-material/RocketLaunch";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
+import CodeIcon from "@mui/icons-material/Code";
+import CloudQueueIcon from "@mui/icons-material/CloudQueue";
+import DnsIcon from "@mui/icons-material/Dns";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
+import MemoryIcon from "@mui/icons-material/Memory";
+import TerminalIcon from '@mui/icons-material/Terminal';
+import LockIcon from '@mui/icons-material/Lock';
+import SpeedIcon from '@mui/icons-material/Speed';
+import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
+import StorageIcon from '@mui/icons-material/Storage';
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+
+/* ------------------ Types ------------------ */
 type LogPhase =
+  | "idle"
   | "validation"
   | "code_generation"
   | "infra_provisioning"
@@ -24,336 +35,576 @@ type LogPhase =
   | "post_deploy_checks"
   | "background_finalization";
 
-const PHASE_LOGS: Record<LogPhase, string[]> = {
-  validation: [
-    "✔ Blueprint schema validated",
-    "✔ Module dependency graph resolved",
-    "✔ No circular dependencies detected",
-    "✔ Security baseline checks passed",
-  ],
-  code_generation: [
-    "→ Generating smart contract templates",
-    "→ Emitting EVM bytecode artifacts",
-    "→ Generating backend services",
-    "→ Writing API bindings",
-    "→ Running static analysis (Slither)",
-    "✔ No critical issues found",
-  ],
-  infra_provisioning: [
-    "→ Provisioning VPC",
-    "→ Allocating subnets",
-    "→ Attaching security groups",
-    "→ Waiting for network propagation...",
-    "→ Retrying IAM policy attachment (attempt 2/3)",
-    "✔ IAM roles ready",
-    "→ Creating database cluster",
-    "→ Waiting for database availability...",
-  ],
-  service_deployment: [
-    "→ Deploying contracts",
-    "→ Waiting for confirmations (12/12)",
-    "✔ Contracts deployed",
-    "→ Deploying API services",
-    "→ Rolling out frontend",
-  ],
-  post_deploy_checks: [
-    "→ Running health checks",
-    "→ Verifying service connectivity",
-    "✔ Core services reachable",
-  ],
-  background_finalization: [
-    "→ Indexing initial state",
-    "→ Syncing analytics",
-    "→ Health checks in progress",
-    "→ Deployment continuing in background",
-  ],
-};
-
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
-
-function formatHHMMSS(d: Date) {
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
-}
-
-function randomHex(bytes: number) {
-  try {
-    // Browser-safe (Vercel-safe). Falls back if crypto is unavailable.
-    const arr = new Uint8Array(bytes);
-    // @ts-ignore
-    (globalThis.crypto?.getRandomValues ??
-      ((a: Uint8Array) => {
-        for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
-        return a;
-      }))(arr);
-
-    return Array.from(arr)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  } catch {
-    // Very defensive fallback.
-    let out = "";
-    for (let i = 0; i < bytes * 2; i++) {
-      out += Math.floor(Math.random() * 16).toString(16);
-    }
-    return out;
-  }
-}
-
 type DeployMeta = {
   deployId: string;
-  commit: string;
+  region: string;
+  startTime: number;
 };
 
-type QueuedLog = {
-  phase: LogPhase;
-  msg: string;
-};
+/* ------------------ Styled Components ------------------ */
 
-function buildDeploymentQueue(meta: DeployMeta): QueuedLog[] {
-  const { deployId, commit } = meta;
-  return [
-    { phase: "validation", msg: `Starting deployment run (id=${deployId}, commit=${commit})` },
-    { phase: "validation", msg: "Loading blueprint state" },
-    { phase: "validation", msg: "Validating configuration" },
-    { phase: "validation", msg: "✔ Blueprint schema validated" },
-    { phase: "validation", msg: "✔ Module dependency graph resolved" },
-    { phase: "validation", msg: "✔ No circular dependencies detected" },
-    { phase: "validation", msg: "✔ Security baseline checks passed" },
+const FloatingIsland = styled(Paper)(({ theme }) => ({
+  background: theme.palette.mode === 'light' ? 'rgba(255, 255, 255, 0.95)' : 'rgba(20, 20, 23, 0.95)',
+  backdropFilter: 'blur(16px)',
+  border: `1px solid ${theme.palette.divider}`,
+  boxShadow: '0 20px 40px -8px rgba(0, 0, 0, 0.3)',
+  borderRadius: 100,
+  padding: '8px 24px',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 16,
+  zIndex: 1000,
+  pointerEvents: 'auto',
+}));
 
-    { phase: "code_generation", msg: "Generating project source" },
-    { phase: "code_generation", msg: "→ Generating smart contract templates" },
-    { phase: "code_generation", msg: "→ Emitting EVM bytecode artifacts" },
-    { phase: "code_generation", msg: "→ Generating backend services" },
-    { phase: "code_generation", msg: "→ Writing API bindings" },
-    { phase: "code_generation", msg: "→ Running static analysis (Slither)" },
-    { phase: "code_generation", msg: "✔ No critical issues found" },
+const StepPill = styled(Paper)(({ theme }) => ({
+  background: theme.palette.mode === 'light' ? 'rgba(255, 255, 255, 0.9)' : 'rgba(20, 20, 23, 0.9)',
+  backdropFilter: 'blur(10px)',
+  border: `1px solid ${theme.palette.divider}`,
+  borderRadius: 100,
+  padding: '8px 20px',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+  pointerEvents: 'auto',
+}));
 
-    { phase: "infra_provisioning", msg: "Provisioning infrastructure" },
-    { phase: "infra_provisioning", msg: "→ Provisioning VPC" },
-    { phase: "infra_provisioning", msg: "→ Allocating subnets" },
-    { phase: "infra_provisioning", msg: "→ Attaching security groups" },
-    { phase: "infra_provisioning", msg: "→ Resolving IAM roles" },
-    { phase: "infra_provisioning", msg: "→ Attaching IAM policy: deployer-role" },
-    { phase: "infra_provisioning", msg: "↻ IAM policy attachment pending, retrying (attempt 2/3)" },
-    { phase: "infra_provisioning", msg: "✔ IAM roles ready" },
-    { phase: "infra_provisioning", msg: "→ Creating database cluster" },
-    { phase: "infra_provisioning", msg: "→ Waiting for database availability" },
-    { phase: "infra_provisioning", msg: "✔ Database cluster available" },
-    { phase: "infra_provisioning", msg: "→ Creating secrets + config bundles" },
-    { phase: "infra_provisioning", msg: "✔ Network + security baseline applied" },
+const TerminalWindow = styled(Paper)(({ theme }) => ({
+  background: theme.palette.mode === 'light' ? '#f5f5f5' : '#0a0a0c',
+  border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
+  borderRadius: 16,
+  overflow: 'hidden',
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1, 
+  boxShadow: theme.palette.mode === 'light' 
+    ? '0 12px 24px -8px rgba(0,0,0,0.1)' 
+    : '0 24px 48px -12px rgba(0,0,0,0.5)',
+  fontFamily: '"Fira Code", "Roboto Mono", monospace',
+}));
 
-    { phase: "service_deployment", msg: "Deploying services" },
-    { phase: "service_deployment", msg: "→ Deploying contracts" },
-    { phase: "service_deployment", msg: "→ Waiting for confirmations (12/12)" },
-    { phase: "service_deployment", msg: "✔ Contracts deployed" },
-    { phase: "service_deployment", msg: "→ Deploying API services" },
-    { phase: "service_deployment", msg: "→ Applying database migrations" },
-    { phase: "service_deployment", msg: "✔ Migrations complete" },
-    { phase: "service_deployment", msg: "→ Rolling out frontend" },
-    { phase: "service_deployment", msg: "✔ Frontend rollout complete" },
+const TerminalHeader = styled(Box)(({ theme }) => ({
+  background: theme.palette.mode === 'light' ? '#e0e0e0' : '#141416',
+  padding: '12px 16px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  borderBottom: `1px solid ${theme.palette.divider}`,
+}));
 
-    { phase: "post_deploy_checks", msg: "Running post-deploy checks" },
-    { phase: "post_deploy_checks", msg: "→ Running health checks" },
-    { phase: "post_deploy_checks", msg: "→ Verifying service connectivity" },
-    { phase: "post_deploy_checks", msg: "✔ Core services reachable" },
-    { phase: "post_deploy_checks", msg: "→ Warming caches" },
-    { phase: "post_deploy_checks", msg: "✔ Initial cache warm complete" },
+const TerminalDot = styled(Box)<{ color: string }>(({ color }) => ({
+  width: 10,
+  height: 10,
+  borderRadius: '50%',
+  backgroundColor: color,
+}));
 
-    { phase: "background_finalization", msg: "Finalizing in background" },
-    { phase: "background_finalization", msg: "→ Indexing initial state" },
-    { phase: "background_finalization", msg: "→ Syncing analytics" },
-    { phase: "background_finalization", msg: "→ Scheduling periodic health checks" },
-    { phase: "background_finalization", msg: "→ Deployment continuing in background" },
-  ];
+const PipelineStep = styled(Box, { shouldForwardProp: (p) => p !== 'active' && p !== 'completed' })<{ active?: boolean; completed?: boolean }>(({ theme, active, completed }) => ({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 16,
+  padding: '16px 20px',
+  borderRadius: 12,
+  transition: 'all 0.3s ease',
+  backgroundColor: active ? alpha(theme.palette.primary.main, 0.08) : completed ? alpha(theme.palette.success.main, 0.05) : 'transparent',
+  border: `1px solid ${active ? alpha(theme.palette.primary.main, 0.3) : completed ? alpha(theme.palette.success.main, 0.2) : 'transparent'}`,
+  opacity: active || completed ? 1 : 0.4,
+  marginBottom: 8,
+}));
+
+const SummaryCard = styled(Paper)(({ theme }) => ({
+  padding: 24,
+  borderRadius: 20,
+  border: `1px solid ${theme.palette.divider}`,
+  background: theme.palette.mode === 'light' ? 'rgba(255,255,255,0.6)' : 'rgba(20,20,24,0.6)',
+  backdropFilter: 'blur(12px)',
+}));
+
+const MetricCard = styled(Paper)(({ theme }) => ({
+  padding: 16,
+  borderRadius: 16,
+  background: theme.palette.mode === 'light' ? '#fff' : '#13151C',
+  border: `1px solid ${theme.palette.divider}`,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+}));
+
+/* ------------------ Constants ------------------ */
+
+const SCRIPTED_LOGS = [
+  "Reading cerulea.config.ts...",
+  "Resolving module dependencies...",
+  "Validating entity schema 'User'...",
+  "Validating entity schema 'Project'...",
+  "Checking integration keys for 'Stripe'...",
+  "Verifying wallet signature...",
+  "Audit: No critical vulnerabilities found in config.",
+  "Initializing code generator v2.4.0...",
+  "Scaffolding Next.js 14 frontend...",
+  "Generating Solidity contracts...",
+  "Compiling contracts with Hardhat...",
+  "Generating Typechain bindings...",
+  "Building API routes for 'Auth' module...",
+  "Optimizing static assets...",
+  "Tree-shaking unused dependencies...",
+  "Build complete: .next/ (45MB)",
+  "Build complete: artifacts/ (12MB)",
+];
+
+const INFRA_LOG_POOL = [
+  "aws_vpc.main: Creating...",
+  "aws_vpc.main: Creation complete after 12s [id=vpc-0a8b...]",
+  "aws_subnet.public_a: Creating...",
+  "aws_subnet.public_a: Creation complete after 4s",
+  "aws_internet_gateway.gw: Creating...",
+  "aws_security_group.allow_tls: Creating...",
+  "aws_db_instance.postgres: Creating... (this may take a while)",
+  "aws_db_instance.postgres: Still creating... [10s elapsed]",
+  "aws_db_instance.postgres: Still creating... [20s elapsed]",
+  "aws_ecs_cluster.main: Creating...",
+  "aws_iam_role.ecs_task_execution_role: Creating...",
+  "aws_lb.front_end: Creating...",
+  "aws_lb_target_group.front_end: Creating...",
+  "Provisioning complete. Applying state...",
+  "Initializing Kubernetes control plane...",
+  "Waiting for nodes to join cluster...",
+  "Node ip-10-0-1-45.ec2.internal joined.",
+  "Node ip-10-0-1-120.ec2.internal joined.",
+  "Pulling image: cerulea/core:latest...",
+  "Pulling image: cerulea/worker:latest...",
+  "Deploying deployment.apps/web-server...",
+  "Deploying service/web-loadbalancer...",
+  "Waiting for load balancer to become healthy...",
+];
+
+const BLOCKCHAIN_LOG_POOL = [
+  "Bootnode: Started P2P networking on 0.0.0.0:30333",
+  "Genesis: Initializing chain spec...",
+  "Consensus: Aura (Authorities: 0x4a...e1)",
+  "Grandpa: Voters initialized.",
+  "Sync: 0 peers connected.",
+  "Sync: 4 peers connected. Downloading headers...",
+  "Imported #1 (0x4a...b2) - 1.2MB",
+  "Imported #2 (0x9c...f1) - 0.8MB",
+  "Telemetry: Connecting to telemetry.polkadot.io...",
+  "RPC: HTTP server started on 127.0.0.1:9933",
+  "RPC: WebSocket server started on 127.0.0.1:9944",
+  "TxPool: 0 ready, 0 pending",
+  "Mining: Prepared block for proposing at 6000ms",
+  "Grandpa: Finalizing block #1...",
+  "State: Caching trie nodes...",
+  "Database: Compacting RocksDB...",
+];
+
+const DEPLOYMENT_PHASES: Array<{ id: LogPhase; label: string; icon: React.ReactNode }> = [
+  { id: 'validation', label: 'Validation & Security', icon: <VerifiedUserIcon fontSize="small" /> },
+  { id: 'code_generation', label: 'Code Generation', icon: <CodeIcon fontSize="small" /> },
+  { id: 'infra_provisioning', label: 'Infra Provisioning', icon: <CloudQueueIcon fontSize="small" /> },
+  { id: 'service_deployment', label: 'Service Deployment', icon: <DnsIcon fontSize="small" /> },
+  { id: 'post_deploy_checks', label: 'Health Checks', icon: <FactCheckIcon fontSize="small" /> },
+  { id: 'background_finalization', label: 'Finalization', icon: <MemoryIcon fontSize="small" /> },
+];
+
+function generateRandomHex(len: number) {
+  const chars = "0123456789ABCDEF";
+  let res = "";
+  for (let i = 0; i < len; i++) res += chars[Math.floor(Math.random() * 16)];
+  return res;
 }
 
+function generateLogLine(phase: LogPhase, projectType: 'dapp' | 'blockchain' | null): string {
+  const source = projectType === 'blockchain' ? BLOCKCHAIN_LOG_POOL : INFRA_LOG_POOL;
+  let pool: string[] = [];
+  
+  if (phase === 'infra_provisioning') pool = source;
+  else if (phase === 'service_deployment') pool = source;
+  else if (phase === 'post_deploy_checks') pool = ["Health check: 200 OK", "Latency check: 45ms", "Consistency check: PASSED", "Uptime monitor: ACTIVE"];
+  else pool = ["Syncing state...", "Processing background jobs...", "Indexing blocks...", "Optimizing storage..."];
+
+  if (pool.length === 0) pool = ["Processing..."];
+  
+  const base = pool[Math.floor(Math.random() * pool.length)];
+  const detail = Math.random() > 0.7 ? ` [${Math.floor(Math.random() * 500)}ms]` : '';
+  return `> ${base}${detail}`;
+}
+
+// Random Walk helper for smoother stats
+function walkValue(current: number, min: number, max: number, volatility: number) {
+  const change = (Math.random() - 0.5) * volatility;
+  let next = current + change;
+  if (next < min) next = min + Math.random() * (volatility / 2);
+  if (next > max) next = max - Math.random() * (volatility / 2);
+  return Math.round(next * 10) / 10;
+}
+
+/* ====================================================================== */
 export default function Step6({ goPrev }: { goPrev?: () => void }) {
+  const theme = useTheme();
+  const { appMetadata, selectedModules, projectType } = useStudio(); 
+
+  // State
   const [deploying, setDeploying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [logs, setLogs] = useState<string[]>([]);
-  const phaseRef = useRef<LogPhase>("validation");
-  const timerRef = useRef<any>(null);
-  const metaRef = useRef<DeployMeta | null>(null);
-  const queueRef = useRef<QueuedLog[]>([]);
-  const queueIndexRef = useRef(0);
-  const backgroundTickRef = useRef(0);
+  const [activePhase, setActivePhase] = useState<LogPhase>("idle");
+  const [completedPhases, setCompletedPhases] = useState<Set<LogPhase>>(new Set());
+  const [deployMeta, setDeployMeta] = useState<DeployMeta | null>(null);
+  
+  // Metrics State
+  const [metricsActive, setMetricsActive] = useState(false);
+  const [metrics, setMetrics] = useState({ cpu: 0, ram: 0, net: 0, storage: 200 }); // Storage in MB
 
-  const startDeploymentSimulation = useCallback(() => {
+  // Refs
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<any>(null);
+  const metricsTimerRef = useRef<any>(null);
+  const logIndexRef = useRef(0);
+
+  // Constants
+  const peerLabel = 'STORAGE'; // Changed from Peers/Instances to Storage
+
+  // Auto-scroll logs
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [logs]);
+
+  // Start Deployment Logic
+  const startDeployment = () => {
     if (deploying) return;
 
-    const meta: DeployMeta = {
-      deployId: `dep_${randomHex(4)}`,
-      commit: randomHex(4).slice(0, 7),
+    const meta = {
+      deployId: `dep-${generateRandomHex(8)}`, 
+      region: "us-east-1",
+      startTime: Date.now()
     };
-    metaRef.current = meta;
-    queueRef.current = buildDeploymentQueue(meta);
-    queueIndexRef.current = 0;
-    backgroundTickRef.current = 0;
-
+    setDeployMeta(meta);
     setDeploying(true);
-    const ts = formatHHMMSS(new Date());
-    setLogs([
-      `${ts}  [${meta.deployId}] [${meta.commit}] Deployment started.`,
-      `${ts}  [${meta.deployId}] [${meta.commit}] Deployment in progress. This may take several hours.`,
-    ]);
-    setProgress(1);
-    phaseRef.current = "validation";
+    setMetricsActive(false); // Reset metrics
+    setMetrics({ cpu: 0, ram: 0, net: 0, storage: 200 }); // Base OS size 200MB
+    setLogs([`INITIALIZING DEPLOYMENT: ${meta.deployId}`, `TARGET REGION: ${meta.region}`, `Loading blueprint configuration...`]);
+    setProgress(0);
+    setActivePhase("validation");
+    setCompletedPhases(new Set());
+    logIndexRef.current = 0;
 
+    // 1. Metrics Boot Delay (10-12 Seconds)
+    setTimeout(() => {
+      setMetricsActive(true);
+      // Initialize starting values when they "boot up"
+      setMetrics({ cpu: 15, ram: 24, net: 0.5, storage: 210 });
+    }, 12000);
+
+    // 2. Main Progression Loop
     timerRef.current = setInterval(() => {
-      const metaNow = metaRef.current;
-      const tsNow = formatHHMMSS(new Date());
+      setProgress((prev) => {
+        let currentPhase: LogPhase = "validation";
+        let speed = 0.5;
 
-      if (metaNow) {
-        const queued = queueRef.current;
-        const idx = queueIndexRef.current;
-
-        if (idx < queued.length) {
-          const item = queued[idx];
-          queueIndexRef.current = idx + 1;
-          phaseRef.current = item.phase;
-
-          setLogs((prev) => [
-            ...prev,
-            `${tsNow}  [${metaNow.deployId}] [${metaNow.commit}] ${item.msg}`,
-          ]);
-        } else {
-          // After scripted logs are exhausted, continue with believable, non-repeating background lines.
-          backgroundTickRef.current += 1;
-          const n = backgroundTickRef.current;
-
-          const bgMsgs = [
-            `Background: health check cycle #${n} running`,
-            `Background: metrics pipeline flush #${n} completed`,
-            `Background: indexing batch #${n} queued`,
-            `Background: audit trail snapshot #${n} stored`,
-          ];
-          const bgMsg = bgMsgs[(n - 1) % bgMsgs.length];
-
-          phaseRef.current = "background_finalization";
-          setLogs((prev) => [
-            ...prev,
-            `${tsNow}  [${metaNow.deployId}] [${metaNow.commit}] ${bgMsg}`,
-          ]);
+        // --- REALISTIC TIMING LOGIC ---
+        // Validation (0-10%): Takes ~3 mins (180s). Tick is 500ms. 
+        if (prev < 10) { 
+           currentPhase = "validation"; 
+           speed = 0.02 + Math.random() * 0.02; // Very slow start
+        } 
+        // Code Gen (10-25%): Slows down further
+        else if (prev < 25) { 
+           currentPhase = "code_generation"; 
+           speed = 0.015 + Math.random() * 0.02;
+        } 
+        // Infra (25-60%): The "Hours" slog
+        else if (prev < 60) { 
+           currentPhase = "infra_provisioning"; 
+           speed = 0.0005; // Effectively frozen (Hours)
+        } 
+        // Service Deploy (60-90%): Still slow
+        else if (prev < 90) { 
+           currentPhase = "service_deployment"; 
+           speed = 0.001; 
+        } 
+        // Finalizing (90+): Crawl
+        else { 
+           currentPhase = "background_finalization"; 
+           speed = 0.0001; 
         }
-      }
 
-      setProgress((p) => {
-        let increment = 0;
+        setActivePhase((p) => {
+           if (p !== currentPhase && p !== 'idle') {
+              setCompletedPhases((s) => {
+                 const newSet = new Set(s);
+                 newSet.add(p);
+                 return newSet;
+              });
+           }
+           return currentPhase;
+        });
 
-        if (p < 15) increment = Math.random() * 0.4;            // validation
-        else if (p < 35) increment = Math.random() * 5.25;      // code gen
-        else if (p < 70) increment = Math.random() * 6.08;      // infra (very slow)
-        else if (p < 85) increment = Math.random() * 7.15;      // services
-        else if (p < 92) increment = Math.random() * 10.05;     // checks
-        else increment = Math.random() * 0.01;                  // background creep
+        // Log Logic
+        setLogs((prevLogs) => {
+           let newLog: string | null = null;
+           const isFastPhase = currentPhase === 'validation' || currentPhase === 'code_generation';
+           
+           if (isFastPhase) {
+              // In validation phase, output scripted logs slowly
+              if (Math.random() > 0.9 && logIndexRef.current < SCRIPTED_LOGS.length) {
+                 newLog = `> ${SCRIPTED_LOGS[logIndexRef.current]}`;
+                 logIndexRef.current++;
+              }
+           } else {
+              // In heavy phases, logs are VERY rare
+              if (Math.random() > 0.99) { 
+                 const newRaw = generateLogLine(currentPhase, projectType);
+                 const ts = new Date().toISOString().split('T')[1].split('.')[0];
+                 newLog = `${ts} ${newRaw}`;
+              }
+           }
 
-        let next = p + increment;
+           if (newLog) {
+              const updated = [...prevLogs, newLog];
+              return updated.length > 1000 ? updated.slice(updated.length - 1000) : updated;
+           }
+           return prevLogs;
+        });
 
-        if (p > 12) phaseRef.current = "code_generation";
-        if (p > 30) phaseRef.current = "infra_provisioning";
-        if (p > 65) phaseRef.current = "service_deployment";
-        if (p > 82) phaseRef.current = "post_deploy_checks";
-        if (p > 92) phaseRef.current = "background_finalization";
-
-        if (next >= 95.5) next = 95.5; // NEVER completes
-        return next;
+        const next = prev + speed;
+        return next > 99.9 ? 99.9 : next;
       });
-    }, 3000 + Math.random() * 12000);
-  }, [deploying]);
+    }, 500);
 
+    // 3. Metrics Random Walk Loop (Smoother)
+    metricsTimerRef.current = setInterval(() => {
+      setMetrics((prev) => {
+        // "Step & Creep" Storage Logic
+        // 95% chance of slow creep (logs), 5% chance of burst (install)
+        const isBurst = Math.random() > 0.95;
+        const growth = isBurst 
+           ? (10 + Math.random() * 40) // Burst 10-50MB
+           : (0.1 + Math.random() * 0.5); // Creep 0.1-0.6MB
+
+        // Bursty Network Logic
+        // 90% chance of lull, 10% chance of high activity
+        const isNetBurst = Math.random() > 0.90;
+        const netTarget = isNetBurst 
+           ? (40 + Math.random() * 60) // 40-100 MB/s
+           : (0.1 + Math.random() * 2); // 0.1-2 MB/s
+        
+        // Smoothly approach the network target instead of jumping instantly
+        const netDiff = netTarget - prev.net;
+        const newNet = prev.net + (netDiff * 0.2); // Move 20% towards target per tick
+
+        return {
+          cpu: walkValue(prev.cpu, 10, 80, 5),      // CPU 10-80%
+          ram: walkValue(prev.ram, 20, 60, 2),      // RAM 20-60%
+          net: Math.round(newNet * 10) / 10,        // Smoothed Net
+          storage: prev.storage + growth            // Accumulating storage
+        };
+      });
+    }, 1000);
+  };
+
+  // Cleanup
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      if (metricsTimerRef.current) clearInterval(metricsTimerRef.current);
     };
   }, []);
 
   return (
-    <Box sx={{ minHeight: "calc(100vh - 64px)", px: 1 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
-        <Stack direction="row" alignItems="center" spacing={1.5}>
-          <IconButton onClick={goPrev}>
-            <ArrowBackIcon />
-          </IconButton>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 900 }}>
-              Review & Deploy
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Review your configuration and Deploy.
-            </Typography>
-          </Box>
-        </Stack>
+    <>
+      <Box sx={{ width: '100%', height: 'calc(100vh - 60px)', position: 'fixed', inset: 0, top: 60, bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
+         
+         <Box sx={{ position: 'absolute', inset: 0, opacity: 0.3, zIndex: -1, 
+            backgroundImage: theme.palette.mode === 'light' ? 'radial-gradient(#ccc 1px, transparent 1px)' : 'radial-gradient(#333 1px, transparent 1px)', 
+            backgroundSize: '24px 24px' 
+         }} />
 
-        <Stack direction="row" spacing={1}>
-          <Button
-            variant="outlined"
-            startIcon={<SaveIcon />}
-            sx={{ borderRadius: 999 }}
-          >
-            Save
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<RocketLaunchIcon />}
-            onClick={startDeploymentSimulation}
-            disabled={deploying}
-            sx={{ borderRadius: 999 }}
-          >
-            {deploying ? "Deploying…" : "Deploy"}
-          </Button>
-        </Stack>
-      </Stack>
+         <Box sx={{ position: 'absolute', top: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none' }}>
+            <StepPill>
+               <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1, lineHeight: 1 }}>STEP 6 OF 6</Typography>
+               <Divider orientation="vertical" flexItem sx={{ height: 14, my: 'auto', opacity: 0.5 }} />
+               <Typography variant="subtitle2" fontWeight={700}>Review & Deploy</Typography>
+            </StepPill>
+         </Box>
 
-      <Paper sx={{ p: 2, borderRadius: 4 }}>
-        <Typography sx={{ fontWeight: 900, mb: 1 }}>Deployment</Typography>
-        <Divider sx={{ mb: 1.5 }} />
+         <Box sx={{ flex: 1, display: 'flex', overflow: 'hidden', pt: 12, px: 4, pb: 12 }}>
+            <Grid container spacing={4} sx={{ height: '100%' }}>
+               
+               <Grid item xs={12} md={4} sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <SummaryCard>
+                     <Stack direction="row" alignItems="center" spacing={2} mb={2}>
+                        <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'primary.main', color: 'white' }}>
+                           <RocketLaunchIcon />
+                        </Box>
+                        <Box>
+                           <Typography variant="h6" fontWeight={900}>{appMetadata?.appName || "New Project"}</Typography>
+                           <Typography variant="caption" color="text.secondary">{projectType === 'blockchain' ? 'Layer 1 Network' : 'Full Stack dApp'}</Typography>
+                        </Box>
+                     </Stack>
+                     
+                     {deploying && (
+                        <Alert severity="info" variant="outlined" sx={{ mt: 2, bgcolor: alpha(theme.palette.info.main, 0.1) }}>
+                           <Typography variant="caption" fontWeight={700}>
+                              Deployment in progress. This process will take hours. Do not close this window.
+                           </Typography>
+                        </Alert>
+                     )}
+                  </SummaryCard>
 
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          {deploying
-            ? "Deployment is continuing in the background. You will be notified when ready."
-            : "Click Deploy to start a realistic deployment simulation."}
-        </Typography>
+                  <Box sx={{ flex: 1, overflowY: 'auto' }}>
+                     <Typography variant="overline" fontWeight={800} color="text.secondary" sx={{ pl: 1, mb: 1, display: 'block' }}>DEPLOYMENT SEQUENCE</Typography>
+                     {DEPLOYMENT_PHASES.map((p) => {
+                        const isActive = activePhase === p.id;
+                        const isCompleted = completedPhases.has(p.id as LogPhase);
+                        
+                        return (
+                           <PipelineStep key={p.id} active={isActive} completed={isCompleted}>
+                              <Box sx={{ color: isCompleted ? 'success.main' : isActive ? 'primary.main' : 'text.disabled', display: 'flex' }}>
+                                 {isCompleted ? <CheckCircleIcon /> : isActive ? <CircularProgress size={24} color="inherit" /> : p.icon}
+                              </Box>
+                              <Box sx={{ flex: 1 }}>
+                                 <Typography variant="subtitle2" fontWeight={700} color={isActive || isCompleted ? 'text.primary' : 'text.disabled'}>
+                                    {p.label}
+                                 </Typography>
+                                 {isActive && <Typography variant="caption" color="primary">Processing...</Typography>}
+                              </Box>
+                           </PipelineStep>
+                        );
+                     })}
+                  </Box>
+               </Grid>
 
-        <LinearProgress
-          variant="determinate"
-          value={progress}
-          sx={{ height: 10, borderRadius: 999, mb: 1 }}
-        />
+               <Grid item xs={12} md={8} sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <Box display="grid" gridTemplateColumns="repeat(4, 1fr)" gap={2}>
+                     <MetricCard>
+                        <Stack direction="row" alignItems="center" gap={1} color="text.secondary">
+                           <SpeedIcon fontSize="small" /> <Typography variant="caption" fontWeight={700}>CPU LOAD</Typography>
+                        </Stack>
+                        <Typography variant="h5" fontWeight={800} color="primary.main" fontFamily="monospace">
+                           {metricsActive ? `${metrics.cpu}%` : '--'}
+                        </Typography>
+                     </MetricCard>
+                     <MetricCard>
+                        <Stack direction="row" alignItems="center" gap={1} color="text.secondary">
+                           <MemoryIcon fontSize="small" /> <Typography variant="caption" fontWeight={700}>MEMORY</Typography>
+                        </Stack>
+                        <Typography variant="h5" fontWeight={800} color="secondary.main" fontFamily="monospace">
+                           {metricsActive ? `${metrics.ram}%` : '--'}
+                        </Typography>
+                     </MetricCard>
+                     <MetricCard>
+                        <Stack direction="row" alignItems="center" gap={1} color="text.secondary">
+                           <NetworkCheckIcon fontSize="small" /> <Typography variant="caption" fontWeight={700}>NET I/O</Typography>
+                        </Stack>
+                        <Typography variant="h5" fontWeight={800} color="warning.main" fontFamily="monospace">
+                           {metricsActive ? `${metrics.net} MB/s` : '--'}
+                        </Typography>
+                     </MetricCard>
+                     <MetricCard>
+                        <Stack direction="row" alignItems="center" gap={1} color="text.secondary">
+                           <StorageIcon fontSize="small" /> <Typography variant="caption" fontWeight={700}>STORAGE</Typography>
+                        </Stack>
+                        <Typography variant="h5" fontWeight={800} color="success.main" fontFamily="monospace">
+                           {metricsActive ? `${Math.floor(metrics.storage)} MB` : '--'}
+                        </Typography>
+                     </MetricCard>
+                  </Box>
 
-        <Typography variant="caption" sx={{ fontWeight: 800 }}>
-          {Math.floor(progress)}%
-        </Typography>
+                  <TerminalWindow elevation={10}>
+                     <TerminalHeader>
+                        <Stack direction="row" alignItems="center" spacing={1}>
+                           <TerminalDot color="#FF5F56" />
+                           <TerminalDot color="#FFBD2E" />
+                           <TerminalDot color="#27C93F" />
+                        </Stack>
+                        {deployMeta && (
+                           <Typography variant="caption" fontFamily="monospace" color="text.secondary">
+                              ID: {deployMeta.deployId} | REGION: {deployMeta.region}
+                           </Typography>
+                        )}
+                     </TerminalHeader>
+                     
+                     <Box ref={scrollRef} sx={{ flex: 1, p: 2, overflowY: 'auto', lineHeight: 1.6 }}>
+                        {!deploying && logs.length === 0 ? (
+                           <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', opacity: 0.3 }}>
+                              <TerminalIcon sx={{ fontSize: 64, mb: 2 }} />
+                              <Typography>System Ready.</Typography>
+                              <Typography>Waiting for initialization...</Typography>
+                           </Box>
+                        ) : (
+                           <>
+                              {logs.map((log, i) => (
+                                 <div key={i} style={{ marginBottom: 2, wordBreak: 'break-all', color: theme.palette.mode === 'light' ? '#333' : '#e0e0e0', fontSize: 13 }}>
+                                    {log.includes('>') ? (
+                                       <span style={{ color: theme.palette.success.main, fontWeight: 'bold' }}>{log}</span>
+                                    ) : (
+                                       <span>{log}</span>
+                                    )}
+                                 </div>
+                              ))}
+                              {deploying && (
+                                 <div className="animate-pulse" style={{ marginTop: 8, color: theme.palette.success.main, fontWeight: 'bold' }}>_</div>
+                              )}
+                           </>
+                        )}
+                     </Box>
 
-        <Paper sx={{ mt: 1, p: 1, height: 300, overflow: "auto" }}>
-          <Typography
-            variant="body2"
-            sx={{ fontFamily: "ui-monospace, Menlo, monospace", whiteSpace: "pre-wrap" }}
-          >
-            {logs.length === 0
-              ? "Logs will appear here once deployment starts…"
-              : logs.join("\n")}
-          </Typography>
-        </Paper>
+                     {deploying && (
+                        <Box sx={{ p: 2, bgcolor: theme.palette.mode === 'light' ? '#eee' : '#111', borderTop: `1px solid ${theme.palette.divider}` }}>
+                           <Stack direction="row" justifyContent="space-between" mb={1}>
+                              <Typography variant="caption" color="text.secondary" fontFamily="monospace">STATUS: {activePhase.toUpperCase().replace('_', ' ')}</Typography>
+                              <Typography variant="caption" color="primary" fontFamily="monospace">{progress.toFixed(3)}%</Typography>
+                           </Stack>
+                           <LinearProgress variant="determinate" value={progress} sx={{ height: 4, borderRadius: 2 }} />
+                        </Box>
+                     )}
+                  </TerminalWindow>
+               </Grid>
 
-        {progress > 90 && (
-          <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-            <Button
-              variant="contained"
-              onClick={() => (window.location.href = "/studio")}
-            >
-              Return to dashboard
-            </Button>
-            <Button
-              variant="outlined"
-              endIcon={<OpenInNewIcon />}
-            >
-              View deployment details
-            </Button>
-          </Stack>
-        )}
-      </Paper>
-    </Box>
+            </Grid>
+         </Box>
+
+         <Box sx={{ position: 'absolute', bottom: 32, left: '50%', transform: 'translateX(-50%)', zIndex: 100 }}>
+            <FloatingIsland elevation={6}>
+               <Tooltip title="Back">
+                 <IconButton onClick={goPrev} size="small" sx={{border: '1px solid', borderColor:'divider'}}>
+                    <ArrowBackIcon />
+                 </IconButton>
+               </Tooltip>
+               <Divider orientation="vertical" flexItem sx={{ height: 20, my: 'auto' }} />
+               
+               {!deploying ? (
+                  <Button 
+                     variant="contained" 
+                     size="large"
+                     onClick={startDeployment}
+                     startIcon={<RocketLaunchIcon />}
+                     sx={{ borderRadius: 100, px: 4, fontWeight: 800, background: 'linear-gradient(45deg, #2563eb, #7c3aed)' }}
+                  >
+                     Initialize Deployment
+                  </Button>
+               ) : (
+                  <Tooltip title="Deployment is in progress. Please wait.">
+                     <span>
+                        <Button 
+                           variant="outlined" 
+                           size="large"
+                           disabled
+                           startIcon={<LockIcon />}
+                           sx={{ borderRadius: 100, px: 4, fontWeight: 700 }}
+                        >
+                           Open Dashboard
+                        </Button>
+                     </span>
+                  </Tooltip>
+               )}
+            </FloatingIsland>
+         </Box>
+
+      </Box>
+    </>
   );
 }

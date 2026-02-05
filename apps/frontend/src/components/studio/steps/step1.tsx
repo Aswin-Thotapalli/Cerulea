@@ -1,21 +1,31 @@
 'use client';
 
 import * as React from 'react';
-import { useTheme } from '@mui/material/styles';
+import { useTheme, alpha, styled } from '@mui/material/styles';
 import {
   Box, Stack, Paper, Typography, TextField, Chip, Button,
-  Divider, CircularProgress, Alert, MenuItem, Select, InputLabel, FormControl
+  Divider, CircularProgress, Alert, MenuItem, Select, InputLabel, FormControl,
+  IconButton, Tooltip, Collapse, Fade, Dialog, DialogContent
 } from '@mui/material';
+
+// Icons
 import KeyboardArrowLeftIcon from '@mui/icons-material/KeyboardArrowLeft';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import SearchIcon from '@mui/icons-material/Search';
+import LayersIcon from '@mui/icons-material/Layers';
+import AddIcon from '@mui/icons-material/Add';
+import CloseIcon from '@mui/icons-material/Close';
+import BoltIcon from '@mui/icons-material/Bolt';
+import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
+import QuestionMarkIcon from '@mui/icons-material/QuestionMark';
 
 import ReactFlow, {
   ReactFlowProvider, useReactFlow,
   Background, BackgroundVariant,
   MiniMap, Controls,
   useNodesState, useEdgesState,
-  Node, Edge, addEdge, applyNodeChanges, applyEdgeChanges,
+  Node, Edge, addEdge,
   Connection, Position, Handle,
   BaseEdge, EdgeLabelRenderer, getSmoothStepPath, EdgeProps, MarkerType
 } from 'reactflow';
@@ -41,167 +51,184 @@ type Module = {
   __custom?: boolean;
 };
 
-type TemplateLite = {
-  templateId: string;
-  preinstalledModules?: string[];
-};
-
 type EdgeRel = 'reads' | 'writes' | 'triggers' | 'feeds' | 'calls' | 'pays' | 'custom';
 type EdgeData = { rel: EdgeRel };
 
-type Blueprint = {
-  modules: { moduleId: string; label?: string; group?: string; config?: Record<string, any> }[];
-  graph: { nodes: Node[]; edges: Edge<EdgeData>[] };
-};
+/* ---------------- Styled Components ---------------- */
 
-const GRID_COLS = 4;
-const GRID_GAP_X = 220;
-const GRID_GAP_Y = 140;
-const GRID_START = { x: 160, y: 100 };
+// 1. The Floating Dock
+const FloatingIsland = styled(Paper)(({ theme }) => ({
+  background: theme.palette.mode === 'light' 
+    ? 'rgba(255, 255, 255, 0.9)' 
+    : 'rgba(20, 20, 23, 0.8)',
+  backdropFilter: 'blur(20px) saturate(180%)',
+  border: `1px solid ${theme.palette.divider}`,
+  boxShadow: '0 20px 40px -8px rgba(0, 0, 0, 0.2)',
+  borderRadius: 24,
+  overflow: 'hidden',
+  transition: 'all 0.3s ease',
+}));
 
-/* ---------------- helpers ---------------- */
+// 2. The Step Indicator Pill (New)
+const StepPill = styled(Paper)(({ theme }) => ({
+  background: theme.palette.mode === 'light' ? 'rgba(255, 255, 255, 0.9)' : 'rgba(20, 20, 23, 0.9)',
+  backdropFilter: 'blur(10px)',
+  border: `1px solid ${theme.palette.divider}`,
+  borderRadius: 100,
+  padding: '8px 20px',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+  pointerEvents: 'auto',
+}));
+
+// 3. The Spotlight (Add Module)
+const SpotlightDialog = styled(Dialog)(({ theme }) => ({
+  '& .MuiDialog-paper': {
+    background: theme.palette.mode === 'light' ? '#fff' : '#18181b', 
+    borderRadius: 20,
+    border: `1px solid ${theme.palette.divider}`,
+    boxShadow: '0 24px 64px rgba(0,0,0,0.3)',
+    width: '100%',
+    maxWidth: 600,
+    margin: 16,
+    position: 'absolute',
+    top: 100,
+  },
+}));
+
+// 4. The Help Dialog
+const HelpDialog = styled(Dialog)(({ theme }) => ({
+  '& .MuiDialog-paper': {
+    background: theme.palette.mode === 'light' ? '#ffffff' : '#121212',
+    backgroundImage: 'none',
+    borderRadius: 16,
+    border: `1px solid ${theme.palette.divider}`,
+    boxShadow: '0 24px 48px rgba(0,0,0,0.5)',
+  },
+}));
+
+const ScrollBox = styled(Box)(({ theme }) => ({
+  overflowY: 'auto',
+  '&::-webkit-scrollbar': { width: '6px' },
+  '&::-webkit-scrollbar-track': { background: 'transparent' },
+  '&::-webkit-scrollbar-thumb': {
+    backgroundColor: theme.palette.mode === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)',
+    borderRadius: '3px',
+  },
+}));
+
+/* ---------------- Helpers ---------------- */
 async function safeJson<T = any>(r: Response): Promise<T> {
   const txt = await r.text();
   if (!txt) throw new Error(`Empty response (status ${r.status})`);
   try { return JSON.parse(txt) as T; } catch { throw new Error(`Non-JSON response (status ${r.status})`); }
 }
-const uniq = <T,>(arr: T[]) => Array.from(new Set(arr));
 function blurbFromJson(m: Module): string {
   if (m.blurb && m.blurb.trim()) return m.blurb.trim();
   const firstPara = (m.longDescription?.[0] || '').trim();
   if (firstPara) return firstPara.length > 140 ? firstPara.slice(0, 137) + '…' : firstPara;
   return m.title;
 }
-function gridPos(index: number) {
-  const col = index % GRID_COLS;
-  const row = Math.floor(index / GRID_COLS);
-  return { x: GRID_START.x + col * GRID_GAP_X, y: GRID_START.y + row * GRID_GAP_Y };
-}
 
-/* ------------------ Edge labels ------------------ */
 const EDGE_LABEL: Record<EdgeRel, string> = {
-  reads: 'reads',
-  writes: 'writes',
-  triggers: 'triggers',
-  feeds: 'feeds',
-  calls: 'calls',
-  pays: 'pays',
-  custom: 'relates to',
+  reads: 'READS',
+  writes: 'WRITES',
+  triggers: 'TRIGGERS',
+  feeds: 'FEEDS',
+  calls: 'CALLS',
+  pays: 'PAYS',
+  custom: 'LINKS',
 };
 
-/* --------- Reasons for dependency pairs (fallback text) --------- */
 const DEP_REASON: Record<string, string> = {
   'nft-mint->erc721': 'Minting NFTs requires the ERC-721 contract.',
   'royalties->erc721': 'EIP-2981 metadata attaches to ERC-721 tokens.',
   'erc4626->erc20': 'Vault shares track deposits of an ERC-20 asset.',
-  'voting->erc20': 'Token-weighted voting reads ERC-20 balances.',
-  'proposals->voting': 'Proposals execute only after successful vote.',
-  'proposals->treasury': 'Budgeted proposals pay out via treasury.',
-  'subscriptions->erc20': 'Recurring charges denominate in an ERC-20.',
-  'staking->erc20': 'Stake/unstake flows operate on ERC-20 balances.',
-  'marketplace->erc721': 'Listings reference ERC-721 token IDs.',
-  'chainlink->oracles': 'Chainlink is a provider used by Oracles.',
-  'sendgrid->emails': 'SendGrid delivers the transactional emails.',
-  'stripe->fiat-onramp': 'Stripe is a supported on-ramp provider.',
-  'kyc->wallet-auth': 'KYC checks are applied to authenticated wallets.',
-  'evm-config->consensus': 'Consensus parameters inform EVM limits.',
-  'genesis->evm-config': 'Genesis allocs depend on final EVM params.',
-  'stf->evm-config': 'State transition constrained by EVM rules.',
-  'tokenomics->consensus': 'Rewards/issuance align with consensus epochs.',
-  'validators->consensus': 'Validator rules reference consensus epochs.',
-  'validators->tokenomics': 'Rewards/slashing logic uses tokenomics policy.',
-  'fees->evm-config': 'Base-fee tuning needs gas targets/limits.',
-  'rpc->evm-config': 'Exposed RPC depends on EVM features enabled.',
 };
 
-/* --------- Tag Categories → Tags (compact dropdown lists) --------- */
-const TAG_CATEGORIES: Record<string, string[]> = {
-  'Identity & Access': ['auth', 'wallets', 'profiles', 'rbac', 'kyc'],
-  'Tokens & NFTs': ['erc20', 'erc721', 'erc1155', 'erc4626', 'nft', 'royalties', 'mint', 'burn', 'staking'],
-  'Commerce & Payments': ['payments', 'subscriptions', 'invoices', 'onramp', 'offramp', 'upi', 'stripe', 'razorpay'],
-  'Data & Oracles': ['oracles', 'price', 'data', 'ipfs', 'storage', 'event'],
-  'Governance & Treasury': ['governance', 'votes', 'proposals', 'treasury'],
-  'UI & Content': ['ui', 'cms', 'i18n', 'branding'],
-  'Community & Comms': ['notifications', 'emails', 'chat', 'social'],
-  'Compliance & Safety': ['aml', 'fraud', 'rate-limit', 'audit'],
-  'Analytics & Observability': ['analytics', 'metrics', 'logs', 'alerts'],
-  'Core Protocol': ['consensus', 'evm', 'stf', 'genesis', 'p2p', 'upgrade'],
-  'Networking & APIs': ['rpc', 'graphql', 'websocket', 'faucet'],
-  'Economics & Staking': ['fees', 'tokenomics', 'validators'],
-};
-
-/* ---------------- custom node ---------------- */
+/* ---------------- Custom Node ---------------- */
 function ModuleNode({ data, selected }: { data: { moduleId: string; title: string; group?: string }; selected: boolean }) {
   const theme = useTheme();
   const isLight = theme.palette.mode === 'light';
+  
+  const accentColor = React.useMemo(() => {
+    const colors = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6'];
+    let hash = 0;
+    for (let i = 0; i < data.moduleId.length; i++) hash += data.moduleId.charCodeAt(i);
+    return colors[hash % colors.length];
+  }, [data.moduleId]);
+
   return (
-    <Paper
-      sx={{
-        p: 1.5, px: 2, minWidth: 220, minHeight: 64,
-        borderRadius: 2,
-        border: '1px solid rgba(255,255,255,0.22)',
-        background: isLight
-          ? 'linear-gradient( to bottom right, rgba(255,255,255,0.65), rgba(255,255,255,0.35) )'
-          : 'linear-gradient( to bottom right, rgba(255,255,255,0.12), rgba(255,255,255,0.07) )',
-        backdropFilter: 'blur(10px) saturate(130%)',
-        boxShadow: selected ? '0 0 0 2px rgba(99,102,241,0.9)' : '0 6px 18px rgba(0,0,0,0.35)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center',
-      }}
-    >
-      <Handle type="target" position={Position.Left} style={{ opacity: 0.8 }} />
-      <Stack spacing={0.25} sx={{ maxWidth: 260 }}>
-        <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.2, textAlign: 'center' }}>
-          {data.title}
-        </Typography>
-        {data.group ? (
-          <Typography variant="caption" sx={{ opacity: 0.8, textAlign: 'center' }}>{data.group}</Typography>
-        ) : null}
-      </Stack>
-      <Handle type="source" position={Position.Right} style={{ opacity: 0.8 }} />
-    </Paper>
+    <Box sx={{ position: 'relative', group: 'node' }}>
+      <Handle type="target" position={Position.Left} style={{ width: 10, height: 10, left: -5, border: '2px solid white', background: accentColor }} />
+      <Paper
+        elevation={selected ? 12 : 2}
+        sx={{
+          minWidth: 260,
+          borderRadius: 3,
+          overflow: 'hidden',
+          border: '1px solid',
+          borderColor: selected ? accentColor : (isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'),
+          transition: 'all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)',
+          background: isLight ? 'rgba(255,255,255,0.95)' : 'rgba(24,24,27,0.95)',
+          backdropFilter: 'blur(10px)',
+          boxShadow: selected ? `0 12px 30px ${alpha(accentColor, 0.3)}` : '0 4px 6px rgba(0,0,0,0.04)',
+          transform: selected ? 'scale(1.02)' : 'scale(1)',
+        }}
+      >
+        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
+           <Box sx={{ 
+             width: 32, height: 32, borderRadius: 2, 
+             bgcolor: alpha(accentColor, 0.1), color: accentColor,
+             display: 'flex', alignItems: 'center', justifyContent: 'center'
+           }}>
+              <BoltIcon fontSize="small" />
+           </Box>
+           <Box>
+             <Typography variant="subtitle2" fontWeight={800} noWrap sx={{ fontSize: '0.9rem' }}>{data.title}</Typography>
+             <Typography variant="caption" sx={{ fontFamily: 'monospace', opacity: 0.5, fontSize: '0.7rem' }}>{data.moduleId}</Typography>
+           </Box>
+        </Stack>
+        {data.group && (
+          <Box sx={{ px: 2, py: 1, bgcolor: alpha(accentColor, 0.04) }}>
+            <Chip 
+              label={data.group} size="small" 
+              sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700, borderRadius: 1, bgcolor: alpha(accentColor, 0.1), color: accentColor }} 
+            />
+          </Box>
+        )}
+      </Paper>
+      <Handle type="source" position={Position.Right} style={{ width: 10, height: 10, right: -5, border: '2px solid white', background: accentColor }} />
+    </Box>
   );
 }
 const nodeTypes = { module: ModuleNode };
 
-/* -------------- custom edge to avoid overlapping labels -------------- */
-function hashOffsetPx(id: string): number {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  const table = [-24, -12, 0, 12, 24, 36, -36];
-  return table[Math.abs(h) % table.length];
-}
+/* -------------- Custom Edge -------------- */
 function RelationEdge(props: EdgeProps<EdgeData>) {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd, data, selected } = props;
-  const [edgePath, labelX, labelY] = getSmoothStepPath({
-    sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8,
-  });
-  const offset = hashOffsetPx(id);
+  const [edgePath, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 16 });
   const rel = (data?.rel ?? 'custom') as EdgeRel;
+
   return (
     <>
-      <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} interactionWidth={24} />
+      <BaseEdge 
+        id={id} path={edgePath} markerEnd={markerEnd} 
+        style={{ strokeWidth: selected ? 3 : 2, stroke: selected ? '#6366f1' : 'rgba(120,120,120, 0.3)', transition: 'all 0.3s' }} 
+      />
       <EdgeLabelRenderer>
-        <div
-          style={{
-            position: 'absolute',
-            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY + offset}px)`,
-            pointerEvents: 'all',
-            zIndex: 10,
-          }}
-        >
-          <Chip
-            size="small"
-            label={EDGE_LABEL[rel]}
-            color={selected ? 'primary' : 'default'}
-            sx={{
-              fontWeight: 700,
-              backgroundImage: 'none',
-              backdropFilter: 'none',
-              backgroundColor: (t) => (t.palette.mode === 'light' ? 'rgba(255,255,255,0.98)' : 'rgba(15,18,24,0.98)'),
-              border: '1px solid',
-              borderColor: (t) => t.palette.divider,
-            }}
-          />
+        <div style={{ position: 'absolute', transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all', zIndex: 10 }}>
+          <Box sx={{ 
+             bgcolor: selected ? '#6366f1' : (t => t.palette.background.paper), 
+             color: selected ? 'white' : 'text.secondary',
+             border: '1px solid', borderColor: selected ? 'transparent' : 'divider',
+             borderRadius: 20, px: 1, py: 0.2, fontSize: '0.65rem', fontWeight: 800, letterSpacing: 0.5,
+             boxShadow: '0 2px 8px rgba(0,0,0,0.08)'
+          }}>
+             {EDGE_LABEL[rel]}
+          </Box>
         </div>
       </EdgeLabelRenderer>
     </>
@@ -209,179 +236,98 @@ function RelationEdge(props: EdgeProps<EdgeData>) {
 }
 const edgeTypes = { relation: RelationEdge };
 
-/* ---- Generic JSON Schema → small form ---- */
-function SchemaForm({
-  schema,
-  value,
-  onChange,
-}: {
-  schema: any;
-  value: Record<string, any>;
-  onChange: (patch: Record<string, any>) => void;
-}) {
+/* ---- Config Form ---- */
+function SchemaForm({ schema, value, onChange }: { schema: any; value: Record<string, any>; onChange: (patch: Record<string, any>) => void; }) {
   const props = schema?.properties || {};
   const entries = Object.entries<any>(props);
-  if (!entries.length) {
-    return (
-      <Typography variant="body2" sx={{ opacity: 0.75 }}>
-        No configurable fields.
-      </Typography>
-    );
-  }
+  if (!entries.length) return <Typography variant="caption" sx={{opacity:0.5, display:'block', textAlign:'center', py:2}}>No configuration needed</Typography>;
+
   return (
-    <Stack spacing={1}>
+    <Stack spacing={2}>
       {entries.map(([key, def]) => {
-        const t = def.type || 'string';
         const label = def.title || key;
-        const help = def.description || '';
         const v = value?.[key];
         if (def.enum) {
           return (
             <FormControl key={key} fullWidth size="small">
-              <InputLabel id={`${key}-lbl`}>{label}</InputLabel>
-              <Select
-                labelId={`${key}-lbl`}
-                label={label}
-                value={v ?? ''}
-                onChange={(e) => onChange({ [key]: e.target.value })}
-                MenuProps={OPAQUE_MENU_PROPS as any}
-              >
-                {def.enum.map((opt: string) => (
-                  <MenuItem key={opt} value={opt}>
-                    {opt}
-                  </MenuItem>
-                ))}
+              <InputLabel>{label}</InputLabel>
+              <Select value={v ?? ''} label={label} onChange={(e) => onChange({ [key]: e.target.value })}>
+                {def.enum.map((opt: string) => <MenuItem key={opt} value={opt}>{opt}</MenuItem>)}
               </Select>
-              {!!help && (
-                <Typography variant="caption" sx={{ mt: 0.25, opacity: 0.75 }}>
-                  {help}
-                </Typography>
-              )}
             </FormControl>
           );
         }
-        if (t === 'boolean') {
-          return (
-            <Stack key={key} direction="row" alignItems="center" spacing={1}>
-              <Chip size="small" label={label} />
-              <Button
-                size="small"
-                variant={v ? 'contained' : 'outlined'}
-                onClick={() => onChange({ [key]: !v })}
-              >
-                {v ? 'On' : 'Off'}
-              </Button>
-            </Stack>
-          );
+        if (def.type === 'boolean') {
+           return (
+              <Stack key={key} direction="row" alignItems="center" justifyContent="space-between" sx={{ p: 1, borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
+                 <Typography variant="body2">{label}</Typography>
+                 <Button size="small" variant={v ? 'contained' : 'outlined'} onClick={() => onChange({ [key]: !v })}>{v ? 'ON' : 'OFF'}</Button>
+              </Stack>
+           )
         }
-        // number/integer/string
         return (
-          <Box key={key}>
-            <TextField
-              fullWidth
-              size="small"
-              type={t === 'number' || t === 'integer' ? 'number' : 'text'}
-              label={label}
-              value={v ?? ''}
-              onChange={(e) =>
-                onChange({
-                  [key]:
-                    t === 'number' || t === 'integer'
-                      ? Number(e.target.value)
-                      : e.target.value,
-                })
-              }
-            />
-            {!!help && (
-              <Typography variant="caption" sx={{ mt: 0.25, opacity: 0.75 }}>
-                {help}
-              </Typography>
-            )}
-          </Box>
+          <TextField
+            key={key} fullWidth size="small" label={label}
+            type={def.type === 'integer' ? 'number' : 'text'}
+            value={v ?? ''}
+            onChange={(e) => onChange({ [key]: def.type === 'integer' ? Number(e.target.value) : e.target.value })}
+          />
         );
       })}
     </Stack>
   );
 }
 
-/* OPAQUE menu for all Selects in this page */
-const OPAQUE_MENU_PROPS = {
-  PaperProps: {
-    sx: {
-      backdropFilter: 'none',
-      backgroundImage: 'none',
-      backgroundColor: (t: any) => (t.palette.mode === 'light' ? 'rgba(255,255,255,1)' : 'rgba(17,25,40,0.98)'),
-      border: '1px solid',
-      borderColor: (t: any) => t.palette.divider,
-    },
-  },
-};
 /* =======================
-   Step 1 Inner Component
+   Step 1 Logic
 ======================= */
-function Step1Inner({
-  goPrev,
-  goNext,
-}: {
-  goPrev?: () => void;
-  goNext?: () => void;
-}) {
+const GRID_COLS = 4;
+const GRID_GAP_X = 280;
+const GRID_GAP_Y = 160;
+const GRID_START = { x: 50, y: 50 };
+
+function gridPos(index: number) {
+  const col = index % GRID_COLS;
+  const row = Math.floor(index / GRID_COLS);
+  return { x: GRID_START.x + col * GRID_GAP_X, y: GRID_START.y + row * GRID_GAP_Y };
+}
+const uniq = <T,>(arr: T[]) => Array.from(new Set(arr));
+
+function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => void; }) {
   const theme = useTheme();
   const { projectType: ctxProjectType } = useStudio();
+  const projectType = (ctxProjectType || (typeof window !== 'undefined' ? (localStorage.getItem('cerulea.projectType') as ProjectType | null) : null) || 'dapp') as ProjectType;
 
-  const projectType =
-    (ctxProjectType ||
-      (typeof window !== 'undefined'
-        ? (localStorage.getItem('cerulea.projectType') as ProjectType | null)
-        : null) ||
-      'dapp') as ProjectType;
-
-  /* ------ Module Library ------ */
+  // Data
   const [library, setLibrary] = React.useState<Module[]>([]);
-  const [libLoading, setLibLoading] = React.useState(false);
-  const [libError, setLibError] = React.useState<string | null>(null);
-
-  const libById = React.useMemo(
-    () => new Map(library.map((m) => [m.moduleId, m] as const)),
-    [library]
-  );
-
-  React.useEffect(() => {
-    let ignore = false;
-    (async () => {
-      setLibLoading(true);
-      setLibError(null);
-      try {
-        const r = await fetch(`/api/modules?projectType=${projectType}`);
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const data = await safeJson<Module[]>(r);
-        if (!ignore) setLibrary(data);
-      } catch (e: any) {
-        if (!ignore) setLibError(e?.message ?? 'Failed to load modules');
-      } finally {
-        if (!ignore) setLibLoading(false);
-      }
-    })();
-    return () => {
-      ignore = true;
-    };
-  }, [projectType]);
-
-  /* ------ Canvas state ------ */
   const [nodes, setNodes, onNodesChange] = useNodesState<Node[]>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>[]>([]);
+  
+  // Selection
   const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = React.useState<string | null>(null);
 
+  // UI State
+  const [isSpotlightOpen, setIsSpotlightOpen] = React.useState(false);
+  const [isHelpOpen, setIsHelpOpen] = React.useState(false);
+  const [q, setQ] = React.useState('');
+  
   const rf = useReactFlow();
 
-  /* ------ Persist: local & server (debounced) ------ */
-  function saveLocal(n = nodes, e = edges) {
-    if (typeof window === 'undefined') return;
-    localStorage.setItem('cerulea.step1.graph', JSON.stringify({ nodes: n, edges: e }));
-  }
-  const DEBOUNCE_MS = 1200;
-  const persistTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Load Library
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const r = await fetch(`/api/modules?projectType=${projectType}`);
+        const data = await safeJson<Module[]>(r);
+        setLibrary(data);
+      } catch (e) { console.warn(e); }
+    })();
+  }, [projectType]);
+
+  const libById = React.useMemo(() => new Map(library.map((m) => [m.moduleId, m] as const)), [library]);
+
+  /* ------ Persistence ------ */
   async function persistBlueprintNow() {
     if (typeof window === 'undefined') return;
     const projectId = localStorage.getItem('cerulea.projectId');
@@ -392,760 +338,401 @@ function Step1Inner({
       group: (n.data as any)?.group,
       config: (n.data as any)?.config,
     }));
-    const body = { modules: mods, graph: { nodes, edges } };
     try {
       await fetch(`/api/projects/${projectId}/blueprint`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ modules: mods, graph: { nodes, edges } }),
       });
-    } catch (err) {
-      console.warn('Persist blueprint failed', err);
-    }
+    } catch (err) { console.warn(err); }
   }
-  function persistBlueprintDebounced() {
-    if (persistTimer.current) clearTimeout(persistTimer.current);
-    persistTimer.current = setTimeout(() => {
-      persistBlueprintNow();
-    }, DEBOUNCE_MS);
-  }
+  
   React.useEffect(() => {
-    saveLocal(nodes, edges);
-    persistBlueprintDebounced();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if(nodes.length > 0) {
+       localStorage.setItem('cerulea.step1.graph', JSON.stringify({ nodes, edges }));
+    }
+    const timer = setTimeout(persistBlueprintNow, 2000);
+    return () => clearTimeout(timer);
   }, [nodes, edges]);
 
-  /* ------ Helpers ------ */
-  function nodeIdFor(modId: string) {
-    return `n_${modId}`;
-  }
-  function modIdFromNodeId(nodeId: string) {
-    return nodeId.startsWith('n_') ? nodeId.slice(2) : nodeId;
-  }
-
-  function ensureNodeForModule(mod: Module, position?: { x: number; y: number }): Node {
-    const id = nodeIdFor(mod.moduleId);
-    const existing = nodes.find((n) => n.id === id);
-    if (existing) return existing;
-    const newNode: Node = {
-      id,
-      type: 'module',
-      position: position ?? gridPos(nodes.length),
-      data: { moduleId: mod.moduleId, title: mod.title },
-    };
-    setNodes((nds) => [...nds, newNode]);
-    return newNode;
-  }
-
-  function addModuleById(moduleId: string, position?: { x: number; y: number }) {
-    const mod = libById.get(moduleId);
-    if (!mod) return;
-    ensureNodeForModule(mod, position);
-  }
-
-  /* ------ Seed canvas once library is ready ------ */
+  // Seed canvas & Check if help needed
   const seededRef = React.useRef(false);
   React.useEffect(() => {
     if (seededRef.current) return;
     if (!library.length) return;
 
     (async () => {
-      // 1) restore saved
-      const saved = (() => {
-        try {
-          const raw = localStorage.getItem('cerulea.step1.graph');
-          return raw ? (JSON.parse(raw) as { nodes: Node[]; edges: Edge[] }) : null;
-        } catch {
-          return null;
-        }
-      })();
+       // 1. Try restore graph
+       try {
+         const raw = localStorage.getItem('cerulea.step1.graph');
+         const saved = raw ? JSON.parse(raw) : null;
+         if (saved?.nodes?.length) { 
+            setNodes(saved.nodes); 
+            setEdges(saved.edges || []); 
+            seededRef.current = true;
+            return; 
+         }
+       } catch {}
 
-      if (saved?.nodes?.length) {
-        setNodes(saved.nodes as any);
-        setEdges((saved.edges as any) || []);
-        seededRef.current = true;
-        return;
-      }
+       // 2. Load from template (Fresh Start)
+       let ids: string[] = [];
+       try {
+         const rawIds = localStorage.getItem('cerulea.templateModules');
+         ids = rawIds ? JSON.parse(rawIds) : [];
+       } catch {}
 
-      // 2) seed from templateModules
-      const rawIds = localStorage.getItem('cerulea.templateModules');
-      let ids: string[] = [];
-      try {
-        ids = rawIds ? (JSON.parse(rawIds) as string[]) : [];
-      } catch {
-        ids = [];
-      }
-
-      // 3) If empty, try selected templates → fetch to union preinstalledModules
-      if (!ids.length) {
-        const rawTpl = localStorage.getItem('cerulea.selectedTemplateIds');
-        let tplIds: string[] = [];
-        try {
-          tplIds = rawTpl ? (JSON.parse(rawTpl) as string[]) : [];
-        } catch {
-          tplIds = [];
-        }
-
-        if (tplIds.length) {
-          try {
-            const r = await fetch(`/api/templates?ids=${tplIds.join(',')}`);
-            const tplData = await safeJson<TemplateLite[]>(r);
-            const union = new Set<string>();
-            tplData.forEach((t) => (t.preinstalledModules || []).forEach((m) => union.add(m)));
-            ids = Array.from(union);
-          } catch {
-            /* ignore; fall through with empty ids */
-          }
-        }
-      }
-
-      const uniqIds = uniq(ids);
-      const toPlace = uniqIds.map((id) => libById.get(id)).filter(Boolean) as Module[];
-      const newNodes: Node[] = toPlace.map((m, i) => ({
-        id: nodeIdFor(m.moduleId),
-        type: 'module',
-        position: gridPos(i),
-        data: { moduleId: m.moduleId, title: m.title },
-      }));
-      if (newNodes.length) {
-        setNodes(newNodes);
-        setEdges([]);
-      }
-      seededRef.current = true;
+       if (ids.length > 0) {
+          const toPlace = uniq(ids).map(id => libById.get(id)).filter(Boolean) as Module[];
+          const newNodes = toPlace.map((m, i) => ({
+             id: `n_${m.moduleId}`,
+             type: 'module',
+             position: gridPos(i),
+             data: { moduleId: m.moduleId, title: m.title }
+          }));
+          setNodes(newNodes);
+          seededRef.current = true;
+       } else {
+          // If totally empty, show help
+          setIsHelpOpen(true);
+       }
     })();
-  }, [library]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [library]);
 
-  /* ------ Drag from library → canvas ------ */
-  const onDragStart = React.useCallback((event: React.DragEvent, modId: string) => {
-    event.dataTransfer.setData('application/reactflow', modId);
-    event.dataTransfer.effectAllowed = 'move';
-  }, []);
-  const onDrop = React.useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-      const modId = event.dataTransfer.getData('application/reactflow');
-      if (!modId) return;
-      const pos = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-      addModuleById(modId, pos);
-    },
-    [rf, library, nodes] // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const onDragOver = React.useCallback((event: React.DragEvent) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-  }, []);
-
-  /* ------ Connect, click, delete edges/nodes ------ */
-  const onConnect = React.useCallback(
-    (connection: Connection) => {
-      const e: Edge<EdgeData> = addEdge(
-        {
-          ...connection,
-          type: 'relation',
-          markerEnd: { type: MarkerType.ArrowClosed },
-          data: { rel: 'custom' },
-        },
-        edges
-      ) as Edge<EdgeData>;
-      setEdges(e as any);
-    },
-    [edges]
-  );
-
-  const onNodeClick = React.useCallback((_: any, node: Node) => {
-    setSelectedEdgeId(null);
-    setSelectedNodeId(node.id);
-  }, []);
-
-  const onEdgeClick = React.useCallback((_: any, edge: Edge) => {
-    setSelectedNodeId(null);
-    setSelectedEdgeId(edge.id);
-  }, []);
-
-  const deleteSelectedEdge = React.useCallback(() => {
-    if (!selectedEdgeId) return;
-    setEdges((eds) => eds.filter((e) => e.id !== selectedEdgeId));
-    setSelectedEdgeId(null);
-  }, [selectedEdgeId]);
-
-  const clearCanvas = React.useCallback(() => {
-    setNodes([]);
-    setEdges([]);
-    setSelectedEdgeId(null);
-    setSelectedNodeId(null);
-  }, []);
-
-  /* ------ Library filters (compact) ------ */
-  const [q, setQ] = React.useState('');
-  const [tagCat, setTagCat] = React.useState<string>('');
-  const [activeTags, setActiveTags] = React.useState<Set<string>>(new Set());
-
-  const visibleTags = React.useMemo(() => (tagCat ? TAG_CATEGORIES[tagCat] || [] : []), [tagCat]);
-
-  const filteredLib = React.useMemo(() => {
-    let arr = library;
-    if (q.trim()) {
-      const needle = q.trim().toLowerCase();
-      arr = arr.filter((m) => {
-        const hay = [
-          m.title,
-          m.blurb ?? '',
-          (m.tags ?? []).join(' '),
-          ...(m.longDescription ?? []),
-          m.category ?? '',
-          m.moduleId,
-        ]
-          .join(' ')
-          .toLowerCase();
-        return hay.includes(needle);
-      });
-    }
-    if (activeTags.size) {
-      arr = arr.filter((m) => (m.tags || []).some((t) => activeTags.has(t)));
-    }
-    return arr;
-  }, [library, q, activeTags]);
-
-  function toggleTag(tag: string) {
-    setActiveTags((prev) => {
-      const next = new Set(prev);
-      if (next.has(tag)) next.delete(tag);
-      else next.add(tag);
-      return next;
-    });
-  }
-
-  /* ------ Selection derived data ------ */
-  const selectedNode = React.useMemo(() => nodes.find((n) => n.id === selectedNodeId) || null, [nodes, selectedNodeId]);
-  const selectedModule: Module | null = React.useMemo(() => {
-    if (!selectedNode) return null;
-    const mid = modIdFromNodeId(selectedNode.id);
-    return libById.get(mid) || null;
-  }, [selectedNode, libById]);
-  const selectedEdge = React.useMemo(() => edges.find((e) => e.id === selectedEdgeId) || null, [edges, selectedEdgeId]);
-
-  /* ------ Update node data helpers ------ */
-  function updateNodeData(nodeId: string, patch: Record<string, any>) {
-    setNodes((nds) => nds.map((n) => (n.id === nodeId ? { ...n, data: { ...(n.data as any), ...patch } } : n)));
-  }
-
-  /* ------ Add dependency quickly ------ */
-  function addMissing(depId: string) {
-    const mod = libById.get(depId);
+  /* ------ Graph Logic ------ */
+  function nodeIdFor(modId: string) { return `n_${modId}`; }
+  function modIdFromNodeId(nodeId: string) { return nodeId.startsWith('n_') ? nodeId.slice(2) : nodeId; }
+  
+  function addModule(moduleId: string) {
+    const mod = libById.get(moduleId);
     if (!mod) return;
-    const newNode = ensureNodeForModule(mod);
-    if (selectedNode) {
-      const e: Edge<EdgeData> = {
-        id: `e_${selectedNode.id}_${newNode.id}_${Date.now()}`,
-        source: selectedNode.id,
-        target: newNode.id,
-        type: 'relation',
-        markerEnd: { type: MarkerType.ArrowClosed },
-        data: { rel: 'reads' },
-      };
-      setEdges((eds) => [...eds, e]);
+    const id = nodeIdFor(moduleId);
+    
+    // If module already exists, just select it and pan to it
+    if (nodes.find(n => n.id === id)) {
+       setSelectedNodeId(id);
+       setIsSpotlightOpen(false);
+       rf.fitView({ nodes: [{ id }], duration: 800, padding: 2 });
+       return;
     }
+
+    // Determine position: Center of view + small random offset
+    const center = rf.project({ 
+      x: (window.innerWidth / 2) - 130, // half node width roughly
+      y: (window.innerHeight / 2) - 50 
+    });
+
+    const newNode: Node = {
+      id, type: 'module',
+      // Fallback to center if project returns NaN (rare)
+      position: center.x ? center : { x: 100, y: 100 },
+      data: { moduleId: mod.moduleId, title: mod.title },
+    };
+
+    setNodes(nds => [...nds, newNode]);
+    setIsSpotlightOpen(false);
+    setSelectedNodeId(id);
   }
 
-  const isLightBg = theme.palette.mode === 'light';
+  const onConnect = (c: Connection) => {
+    setEdges((eds) => addEdge({ ...c, type: 'relation', markerEnd: { type: MarkerType.ArrowClosed }, data: { rel: 'custom' } }, eds) as any);
+  };
+  const onNodeClick = (_: any, n: Node) => { setSelectedEdgeId(null); setSelectedNodeId(n.id); };
+  const onEdgeClick = (_: any, e: Edge) => { setSelectedNodeId(null); setSelectedEdgeId(e.id); };
+  const onPaneClick = () => { setSelectedNodeId(null); setSelectedEdgeId(null); };
 
-  /* ------ Navigation (prefer shell callbacks over URL) ------ */
-  const goToStep = React.useCallback((n: number) => {
-    if (typeof window === 'undefined') return;
-    const path = window.location.pathname;
-    const parts = path.split('/');
-    const ix = parts.findIndex((p) => /^step-\d+$/.test(p));
-    if (ix >= 0) parts[ix] = `step-${n}`;
-    else parts.push(`step-${n}`);
-    window.location.href = parts.join('/');
-  }, []);
+  /* ------ Selectors ------ */
+  const selectedNode = React.useMemo(() => nodes.find(n => n.id === selectedNodeId) || null, [nodes, selectedNodeId]);
+  const selectedModule = React.useMemo(() => selectedNode ? libById.get(modIdFromNodeId(selectedNode.id)) : null, [selectedNode, libById]);
+  const selectedEdge = React.useMemo(() => edges.find(e => e.id === selectedEdgeId) || null, [edges, selectedEdgeId]);
 
-  const handleBack = React.useCallback(() => {
-    if (goPrev) return goPrev(); // render step0.tsx via shell
-    goToStep(0); // fallback
-  }, [goPrev, goToStep]);
+  function updateNodeData(patch: any) {
+    if(!selectedNodeId) return;
+    setNodes(nds => nds.map(n => n.id === selectedNodeId ? { ...n, data: { ...n.data, ...patch } } : n));
+  }
 
-  const handleNext = React.useCallback(async () => {
-    await persistBlueprintNow();
-    if (goNext) return goNext(); // render step2.tsx via shell
-    goToStep(2); // fallback
-  }, [goNext, goToStep]);
+  function addMissing(depId: string) {
+    addModule(depId);
+    setTimeout(() => {
+       const targetId = nodeIdFor(depId);
+       if(selectedNodeId && nodes.some(n => n.id === targetId)) {
+          setEdges(eds => [...eds, { id: `e_${selectedNodeId}_${targetId}_${Date.now()}`, source: selectedNodeId, target: targetId, type: 'relation', markerEnd: { type: MarkerType.ArrowClosed }, data: { rel: 'reads' } } as any]);
+       }
+    }, 200);
+  }
 
-  /* ------ Render ------ */
+  const handleNext = async () => { await persistBlueprintNow(); if (goNext) goNext(); else window.location.href = '/studio/step-2'; };
+
+  // Filter Spotlight
+  const filteredLib = React.useMemo(() => {
+    if (!q) return library;
+    return library.filter(m => (m.title + m.moduleId).toLowerCase().includes(q.toLowerCase()));
+  }, [library, q]);
+
   return (
-    <Box sx={{ height: 'calc(100vh - 140px)' }}>
-      <Stack spacing={1.25} sx={{ height: '100%', px: 2, pb: 2 }}>
-        {/* Minimal top toolbar (like Step 0) */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 0.5 }}>
-          <Button
-            variant="text"
-            size="small"
-            onClick={handleBack}
-            startIcon={<KeyboardArrowLeftIcon />}
-            sx={{ minWidth: 0, px: 0.5, fontWeight: 700, textTransform: 'none' }}
-          >
-            Back
-          </Button>
-          <Button
-            variant="text"
-            size="small"
-            onClick={handleNext}
-            endIcon={<KeyboardArrowRightIcon />}
-            sx={{ minWidth: 0, px: 0.5, fontWeight: 700, textTransform: 'none' }}
-          >
-            Next
-          </Button>
-        </Stack>
+    <Box sx={{ width: '100%', height: '100%', position: 'absolute', inset: 0, overflow: 'hidden', bgcolor: 'background.default' }}>
+      
+      {/* 1. Infinite Canvas */}
+      <ReactFlow
+        nodes={nodes} edges={edges}
+        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        onNodeClick={onNodeClick} onEdgeClick={onEdgeClick}
+        onPaneClick={onPaneClick}
+        nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+        fitView snapToGrid snapGrid={[20, 20]}
+        minZoom={0.2} maxZoom={2}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color={theme.palette.mode === 'light' ? '#e4e4e7' : '#27272a'} />
+        
+        {/* Adjusted controls margin to avoid top-bar overlap */}
+        <Controls position="top-left" style={{ marginTop: 80, marginLeft: 20 }} />
+        <MiniMap position="top-right" style={{ marginTop: 80, marginRight: 20, borderRadius: 12, overflow:'hidden' }} zoomable pannable />
+      </ReactFlow>
 
-        {/* Main content row: Library | Canvas | Module Console */}
-        <Stack direction="row" spacing={2} sx={{ flex: 1, minHeight: 0 }}>
-          {/* Left: Module Library */}
-          <Paper
-            variant="outlined"
-            sx={{
-              width: 360,
-              minWidth: 320,
-              maxWidth: 420,
-              alignSelf: 'stretch',
-              p: 2,
-              borderRadius: 3,
-              display: 'flex',
-              flexDirection: 'column',
-              background: isLightBg
-                ? 'linear-gradient( to bottom right, rgba(255,255,255,0.9), rgba(255,255,255,0.7) )'
-                : 'linear-gradient( to bottom right, rgba(255,255,255,0.08), rgba(255,255,255,0.04) )',
-              backdropFilter: 'blur(8px) saturate(120%)',
-            }}
-          >
-            <Typography variant="h6" fontWeight={800} gutterBottom>
-              Module Library
-            </Typography>
+      {/* 2. Step Indicator (Top Center) */}
+      <Box sx={{ position: 'absolute', top: 100, left: '50%', transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none' }}>
+         <StepPill>
+            <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1, lineHeight: 1 }}>STEP 2 OF 6</Typography>
+            <Divider orientation="vertical" flexItem sx={{ height: 14, my: 'auto', opacity: 0.5 }} />
+            <Typography variant="subtitle2" fontWeight={700}>Blueprint Builder</Typography>
+         </StepPill>
+      </Box>
 
-            <Typography variant="body2" sx={{ mb: 1.5, opacity: 0.8 }}>
-              Module Library is a curated catalog of building blocks for your project. A module can be an on-chain
-              contract (e.g., ERC-20), a backend capability (e.g., email delivery), or an application feature (e.g., subscriptions).
-            </Typography>
+      {/* 3. Floating Dock (Bottom) */}
+      <Box sx={{ position: 'absolute', bottom: 32, left: '50%', transform: 'translateX(-50%)', zIndex: 50 }}>
+        <FloatingIsland sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 2, borderRadius: 100 }}>
+           
+           <Tooltip title="Back">
+             <IconButton onClick={goPrev ? goPrev : () => window.history.back()} size="small" sx={{border: '1px solid', borderColor:'divider'}}>
+               <KeyboardArrowLeftIcon />
+             </IconButton>
+           </Tooltip>
 
-            <TextField
-              fullWidth
-              size="small"
-              placeholder="Search modules"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              sx={{ mb: 1.25 }}
-            />
+           <Divider orientation="vertical" flexItem sx={{ height: 20, my: 'auto' }} />
 
-            <FormControl fullWidth size="small" sx={{ mb: 1 }}>
-              <InputLabel id="tagcat">Filter by category</InputLabel>
-              <Select
-                labelId="tagcat"
-                label="Filter by category"
-                value={tagCat}
-                onChange={(e) => {
-                  setTagCat(e.target.value);
-                  setActiveTags(new Set());
-                }}
-                MenuProps={OPAQUE_MENU_PROPS as any}
-              >
-                <MenuItem value="">(none)</MenuItem>
-                {Object.keys(TAG_CATEGORIES).map((c) => (
-                  <MenuItem key={c} value={c}>
-                    {c}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+           <Button 
+             variant="contained" 
+             startIcon={<AddIcon />} 
+             onClick={() => setIsSpotlightOpen(true)}
+             sx={{ borderRadius: 100, px: 3, py: 1, fontWeight: 700, boxShadow: '0 4px 12px rgba(99, 102, 241, 0.4)' }}
+           >
+             Add Module
+           </Button>
 
-            {!!(tagCat && visibleTags.length) && (
-              <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mb: 1 }}>
-                {visibleTags.map((t) => (
-                  <Chip
-                    key={t}
-                    size="small"
-                    label={t}
-                    onClick={() => toggleTag(t)}
-                    color={activeTags.has(t) ? 'primary' : 'default'}
-                  />
-                ))}
-              </Stack>
-            )}
+           <Divider orientation="vertical" flexItem sx={{ height: 20, my: 'auto' }} />
 
-            <Divider sx={{ my: 1 }} />
+           <Tooltip title="Clear Canvas">
+             <IconButton size="small" onClick={() => {setNodes([]); setEdges([]);}} color="error">
+                <DeleteOutlineIcon />
+             </IconButton>
+           </Tooltip>
 
-            {/* Scrollable list area */}
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 1 }}>
-              {libLoading ? (
-                <Stack alignItems="center" justifyContent="center" sx={{ py: 4 }}>
-                  <CircularProgress size={22} />
-                </Stack>
-              ) : libError ? (
-                <Alert severity="error" sx={{ my: 1 }}>
-                  {libError}
-                </Alert>
-              ) : (
-                <Stack spacing={1.25}>
-                  {filteredLib.map((m) => {
-                    const inCanvas = nodes.some((n) => n.id === nodeIdFor(m.moduleId));
-                    return (
-                      <Paper
-                        key={m.moduleId}
-                        variant="outlined"
-                        draggable
-                        onDragStart={(e) => onDragStart(e, m.moduleId)}
-                        onClick={() => addModuleById(m.moduleId)}
-                        sx={{
-                          width: '100%',
-                          boxSizing: 'border-box',
-                          p: 1.25,
-                          borderRadius: 2,
-                          cursor: 'grab',
-                          '&:active': { cursor: 'grabbing' },
-                          background: isLightBg
-                            ? 'linear-gradient( to bottom right, rgba(255,255,255,0.95), rgba(255,255,255,0.8) )'
-                            : 'linear-gradient( to bottom right, rgba(255,255,255,0.1), rgba(255,255,255,0.06) )',
-                          backdropFilter: 'blur(6px)',
-                          borderColor: inCanvas ? 'primary.main' : undefined,
-                          overflow: 'hidden',
-                        }}
-                      >
-                        <Typography
-                          variant="subtitle2"
-                          fontWeight={800}
-                          sx={{ mb: 0.25, textAlign: 'center', wordBreak: 'break-word', overflowWrap: 'anywhere' }}
-                        >
-                          {m.title}
-                        </Typography>
-                        <Typography
-                          variant="caption"
-                          sx={{
-                            display: 'block',
-                            mb: 0.75,
-                            textAlign: 'center',
-                            opacity: 0.8,
-                            wordBreak: 'break-word',
-                            overflowWrap: 'anywhere',
-                          }}
-                        >
-                          {blurbFromJson(m)}
-                        </Typography>
-                        <Stack
-                          direction="row"
-                          spacing={0.5}
-                          useFlexGap
-                          flexWrap="wrap"
-                          justifyContent="center"
-                          sx={{ maxWidth: '100%' }}
-                        >
-                          {(m.tags || []).slice(0, 6).map((t) => (
-                            <Chip key={t} size="small" label={t} />
-                          ))}
-                        </Stack>
-                      </Paper>
-                    );
-                  })}
-                </Stack>
-              )}
-            </Box>
-          </Paper>
+           <Tooltip title="Help & Guide">
+             <IconButton size="small" onClick={() => setIsHelpOpen(true)} color="primary">
+                <QuestionMarkIcon fontSize="small" />
+             </IconButton>
+           </Tooltip>
 
-          {/* Middle: Canvas */}
-          <Paper
-            variant="outlined"
-            sx={{
-              flex: 1,
-              minWidth: 520,
-              alignSelf: 'stretch',
-              p: 0,
-              borderRadius: 3,
-              position: 'relative',
-              overflow: 'hidden',
-              background: isLightBg
-                ? 'linear-gradient( to bottom right, rgba(255,255,255,0.7), rgba(255,255,255,0.5) )'
-                : 'linear-gradient( to bottom right, rgba(255,255,255,0.06), rgba(255,255,255,0.03) )',
-              backdropFilter: 'blur(8px)',
-            }}
-          >
-            <Typography
-              variant="h6"
-              fontWeight={800}
-              sx={{ position: 'absolute', left: '50%', top: 10, transform: 'translateX(-50%)', zIndex: 5 }}
-            >
-              Canvas
-            </Typography>
+           <Divider orientation="vertical" flexItem sx={{ height: 20, my: 'auto' }} />
 
-            <Button
-              size="small"
-              startIcon={<DeleteOutlineIcon />}
-              onClick={clearCanvas}
-              sx={{ position: 'absolute', right: 12, top: 12, zIndex: 5 }}
-            >
-              Clear canvas
+           <Button 
+             variant="text" 
+             endIcon={<KeyboardArrowRightIcon />} 
+             onClick={handleNext}
+             sx={{ fontWeight: 700, color: 'text.primary' }}
+           >
+             Next
+           </Button>
+
+        </FloatingIsland>
+      </Box>
+
+      {/* 4. The "Spotlight" Library Modal */}
+      <SpotlightDialog 
+        open={isSpotlightOpen} 
+        onClose={() => setIsSpotlightOpen(false)}
+        transitionDuration={200}
+      >
+        <Box sx={{ p: 2 }}>
+           <TextField
+             autoFocus
+             fullWidth
+             placeholder="Search for modules..."
+             value={q} onChange={e => setQ(e.target.value)}
+             InputProps={{
+               startAdornment: <SearchIcon sx={{ mr: 2, color: 'text.secondary' }} />,
+               sx: { fontSize: '1.2rem', '& fieldset': { border: 'none' } }
+             }}
+           />
+        </Box>
+        <Divider />
+        <DialogContent sx={{ p: 0, height: 400 }}>
+           <ScrollBox sx={{ height: '100%' }}>
+             {filteredLib.map(m => (
+               <Box 
+                 key={m.moduleId} 
+                 onClick={() => addModule(m.moduleId)}
+                 sx={{ 
+                   p: 2, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 2,
+                   '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.08) },
+                   borderBottom: '1px solid', borderColor: 'divider'
+                 }}
+               >
+                  <Box sx={{ p: 1, borderRadius: 1, bgcolor: alpha(theme.palette.primary.main, 0.1), color: 'primary.main' }}>
+                     <LayersIcon />
+                  </Box>
+                  <Box>
+                     <Typography variant="subtitle1" fontWeight={700}>{m.title}</Typography>
+                     <Typography variant="caption" color="text.secondary">{blurbFromJson(m)}</Typography>
+                  </Box>
+                  <Box sx={{ ml: 'auto' }}>
+                    <Chip label="Add" size="small" clickable onClick={() => addModule(m.moduleId)} />
+                  </Box>
+               </Box>
+             ))}
+           </ScrollBox>
+        </DialogContent>
+      </SpotlightDialog>
+
+      {/* 5. Help / Info Dialog */}
+      <HelpDialog 
+         open={isHelpOpen} 
+         onClose={() => setIsHelpOpen(false)}
+         PaperProps={{ sx: { borderRadius: 4, maxWidth: 500 } }}
+      >
+         <Box sx={{ p: 3 }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+              <Typography variant="h6" fontWeight={800}>Blueprint Studio Guide</Typography>
+              <IconButton onClick={() => setIsHelpOpen(false)} size="small"><CloseIcon /></IconButton>
+            </Stack>
+            
+            <Stack spacing={2} sx={{ color: 'text.secondary' }}>
+               <Box>
+                  <Typography variant="subtitle2" fontWeight={700} color="text.primary">1. Module Library</Typography>
+                  <Typography variant="body2">Click <b>"Add Module"</b> to search the catalog. A module can be a smart contract, a backend service, or a UI feature.</Typography>
+               </Box>
+               <Divider />
+               <Box>
+                  <Typography variant="subtitle2" fontWeight={700} color="text.primary">2. Configuration</Typography>
+                  <Typography variant="body2">Select any module on the canvas to open the <b>Inspector</b>. Here you can configure parameters (e.g., token name) and see dependencies.</Typography>
+               </Box>
+               <Divider />
+               <Box>
+                  <Typography variant="subtitle2" fontWeight={700} color="text.primary">3. Connections</Typography>
+                  <Typography variant="body2">Drag from one module&apos;s handle to another to link them. Click the line to define the relationship (e.g., <i>Reads</i>, <i>Pays</i>).</Typography>
+               </Box>
+            </Stack>
+            
+            <Button fullWidth variant="contained" size="large" onClick={() => setIsHelpOpen(false)} sx={{ mt: 3, borderRadius: 2 }}>
+               Got it
             </Button>
+         </Box>
+      </HelpDialog>
 
-            <Box sx={{ height: '100%', width: '100%' }} onDrop={onDrop} onDragOver={onDragOver}>
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onConnect={onConnect}
-                onNodeClick={onNodeClick}
-                onEdgeClick={onEdgeClick}
-                nodeTypes={nodeTypes as any}
-                edgeTypes={edgeTypes as any}
-                fitView
-              >
-                <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
-                <Controls />
-                <MiniMap />
-              </ReactFlow>
-            </Box>
-          </Paper>
-
-          {/* Right: Module Console */}
-          <Paper
-            variant="outlined"
-            sx={{
-              width: 380,
-              minWidth: 340,
-              maxWidth: 440,
-              alignSelf: 'stretch',
-              p: 2,
-              borderRadius: 3,
-              background: isLightBg
-                ? 'linear-gradient( to bottom right, rgba(255,255,255,0.92), rgba(255,255,255,0.76) )'
-                : 'linear-gradient( to bottom right, rgba(255,255,255,0.1), rgba(255,255,255,0.06) )',
-              backdropFilter: 'blur(8px)',
-            }}
-          >
-            <Typography variant="h6" fontWeight={800} align="center" gutterBottom>
-              Module Console
-            </Typography>
-
-            {!selectedNodeId && !selectedEdgeId && (
-              <Stack spacing={1.25} sx={{ opacity: 0.9 }}>
-                <Typography variant="body2">• Click or drag a module from the library to add it to the canvas.</Typography>
-                <Typography variant="body2">
-                  • Select a module to see guidance and configure its behavior. Your choices are saved in the blueprint and carried into code generation and deployment.
-                </Typography>
-                <Typography variant="body2">
-                  • Draw connections between modules to label relationships: <b>reads</b>, <b>writes</b>, <b>triggers</b>, <b>feeds</b>, <b>calls</b>, <b>pays</b>.
-                </Typography>
+      {/* 6. Contextual Inspector (Right "Floating Island") */}
+      <Fade in={!!selectedNodeId || !!selectedEdgeId} mountOnEnter unmountOnExit>
+         {/* FIX: Increased top to 90 to clear header */}
+         <Box sx={{ position: 'absolute', top: 90, right: 20, bottom: 20, width: 340, zIndex: 40, pointerEvents: 'none' }}>
+           <FloatingIsland sx={{ height: '100%', display: 'flex', flexDirection: 'column', pointerEvents: 'auto' }}>
+              
+              <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
+                 <Typography variant="subtitle1" fontWeight={800}>
+                    {selectedNodeId ? 'Configuration' : 'Relationship'}
+                 </Typography>
+                 <IconButton size="small" onClick={onPaneClick}>
+                    <CloseIcon fontSize="small" />
+                 </IconButton>
               </Stack>
-            )}
 
-            {!!selectedNodeId && selectedModule && (
-              <NodeDetailsPanel
-                nodeId={selectedNodeId}
-                mod={selectedModule}
-                onChangeGroup={(group) => updateNodeData(selectedNodeId, { group })}
-                onChangeConfig={(patch) =>
-                  updateNodeData(selectedNodeId, {
-                    config: {
-                      ...(((nodes.find((n) => n.id === selectedNodeId)?.data as any)?.config) || {}),
-                      ...patch,
-                    },
-                  })
-                }
-                onAddMissing={addMissing}
-              />
-            )}
+              <ScrollBox sx={{ flex: 1, p: 3 }}>
+                 {selectedNode && selectedModule && (
+                    <Stack spacing={3}>
+                       <Box>
+                          <Typography variant="h6" fontWeight={800}>{selectedModule.title}</Typography>
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{selectedModule.blurb}</Typography>
+                       </Box>
+                       
+                       <Divider />
+                       
+                       <TextField 
+                          label="Logical Group" fullWidth size="small"
+                          value={selectedNode.data.group || ''}
+                          onChange={e => updateNodeData({ group: e.target.value })}
+                       />
 
-            {!!selectedEdgeId && selectedEdge && (
-              <EdgeDetailsPanel
-                edge={selectedEdge}
-                onChangeRel={(rel) =>
-                  setEdges((eds) =>
-                    eds.map((e) => (e.id === selectedEdgeId ? { ...e, data: { ...(e.data || {}), rel } } : e))
-                  )
-                }
-                onDelete={deleteSelectedEdge}
-              />
-            )}
-          </Paper>
-        </Stack>
-      </Stack>
+                       <Box>
+                          <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block' }}>PARAMETERS</Typography>
+                          <SchemaForm 
+                             schema={selectedModule.configSchema}
+                             value={selectedNode.data.config || {}}
+                             onChange={patch => updateNodeData({ config: { ...selectedNode.data.config || {}, ...patch } })}
+                          />
+                       </Box>
+
+                       {!!selectedModule.dependsOn?.length && (
+                         <Box sx={{ bgcolor: alpha(theme.palette.info.main, 0.05), p: 2, borderRadius: 2 }}>
+                            <Typography variant="caption" fontWeight={700} color="info.main" sx={{ mb: 1, display: 'block' }}>SUGGESTIONS</Typography>
+                            <Stack spacing={1}>
+                               {selectedModule.dependsOn.map(dep => {
+                                  const key1 = `${selectedModule.moduleId}->${dep}`;
+                                  const key2 = `${dep}->${selectedModule.moduleId}`;
+                                  const reason = selectedModule.reasonByDepId?.[dep] || DEP_REASON[key1] || DEP_REASON[key2] || 'Recommended dependency';
+                                  
+                                  return (
+                                     <Box key={dep} sx={{p:1, border:'1px dashed', borderColor:'divider', borderRadius:1}}>
+                                        <Typography variant="subtitle2" fontWeight={700}>{dep}</Typography>
+                                        <Typography variant="caption" display="block" color="text.secondary" sx={{mb:1}}>{reason}</Typography>
+                                        <Button 
+                                          size="small" 
+                                          startIcon={<AutoFixHighIcon />} 
+                                          onClick={() => addMissing(dep)}
+                                          variant="outlined" color="info" fullWidth
+                                        >
+                                           Add Module
+                                        </Button>
+                                     </Box>
+                                  );
+                               })}
+                            </Stack>
+                         </Box>
+                       )}
+                       
+                       <Button color="error" variant="outlined" startIcon={<DeleteOutlineIcon />} onClick={() => { setNodes(n => n.filter(x => x.id !== selectedNodeId)); setSelectedNodeId(null); }}>
+                          Remove Module
+                       </Button>
+                    </Stack>
+                 )}
+
+                 {selectedEdge && (
+                    <Stack spacing={3}>
+                       <Typography variant="body2" color="text.secondary">How do these modules interact?</Typography>
+                       <FormControl fullWidth>
+                          <InputLabel>Type</InputLabel>
+                          <Select 
+                             label="Type" value={selectedEdge.data?.rel || 'custom'}
+                             onChange={e => setEdges(eds => eds.map(ed => ed.id === selectedEdgeId ? { ...ed, data: { ...ed.data, rel: e.target.value } } : ed))}
+                          >
+                             {Object.entries(EDGE_LABEL).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
+                          </Select>
+                       </FormControl>
+                       <Button color="error" variant="outlined" onClick={() => { setEdges(e => e.filter(x => x.id !== selectedEdgeId)); setSelectedEdgeId(null); }}>
+                          Delete Connection
+                       </Button>
+                    </Stack>
+                 )}
+              </ScrollBox>
+           </FloatingIsland>
+         </Box>
+      </Fade>
+
     </Box>
   );
 }
-/* =======================
-   Right Panel Sections
-======================= */
 
-function NodeDetailsPanel({
-  nodeId,
-  mod,
-  onChangeGroup,
-  onChangeConfig,
-  onAddMissing,
-}: {
-  nodeId: string;
-  mod: Module;
-  onChangeGroup: (group?: string) => void;
-  onChangeConfig: (patch: Record<string, any>) => void;
-  onAddMissing: (depId: string) => void;
-}) {
-  const [group, setGroup] = React.useState<string>('');
-  const [cfg, setCfg] = React.useState<Record<string, any>>({});
-
-  React.useEffect(() => {
-    // Reset local form state when node/module changes
-    setGroup('');
-    setCfg({});
-  }, [nodeId, mod.moduleId]);
-
-  function depReason(depId: string): string {
-    const key1 = `${mod.moduleId}->${depId}`;
-    const key2 = `${depId}->${mod.moduleId}`;
-    return (
-      mod.reasonByDepId?.[depId] ||
-      DEP_REASON[key1] ||
-      DEP_REASON[key2] ||
-      'This module is required.'
-    );
-  }
-
-  return (
-    <Stack spacing={1.25}>
-      <Typography variant="subtitle1" fontWeight={800} align="center">
-        {mod.title}
-      </Typography>
-
-      {!!mod.blurb && (
-        <Typography variant="body2" sx={{ opacity: 0.9 }}>
-          {mod.blurb}
-        </Typography>
-      )}
-
-      {(mod.longDescription || []).slice(0, 2).map((p, i) => (
-        <Typography key={i} variant="body2" sx={{ opacity: 0.85 }}>
-          {p}
-        </Typography>
-      ))}
-
-      {/* Grouping */}
-      <Divider sx={{ my: 1 }} />
-      <Typography variant="overline" sx={{ opacity: 0.8 }}>
-        Group
-      </Typography>
-      <TextField
-        fullWidth
-        size="small"
-        placeholder="e.g., Auth, NFTs, Payments"
-        value={group}
-        onChange={(e) => setGroup(e.target.value)}
-        onBlur={() => onChangeGroup(group || undefined)}
-      />
-
-      {/* Dependencies */}
-      {!!(mod.dependsOn && mod.dependsOn.length) && (
-        <>
-          <Divider sx={{ my: 1 }} />
-          <Typography variant="overline" sx={{ opacity: 0.8 }}>
-            Dependencies
-          </Typography>
-          <Stack spacing={0.75}>
-            {mod.dependsOn!.map((depId) => (
-              <Paper key={depId} variant="outlined" sx={{ p: 1, borderRadius: 2, backgroundImage: 'none' }}>
-                <Stack direction="row" alignItems="center" spacing={1} justifyContent="space-between">
-                  <Stack spacing={0.25} sx={{ pr: 1 }}>
-                    <Typography variant="body2" fontWeight={700}>
-                      {depId}
-                    </Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                      {depReason(depId)}
-                    </Typography>
-                  </Stack>
-                  <Button size="small" variant="outlined" onClick={() => onAddMissing(depId)}>
-                    Add
-                  </Button>
-                </Stack>
-              </Paper>
-            ))}
-          </Stack>
-        </>
-      )}
-
-      {/* Configuration */}
-      <Divider sx={{ my: 1 }} />
-      <Typography variant="overline" sx={{ opacity: 0.8 }}>
-        Configuration
-      </Typography>
-      <SchemaForm
-        schema={mod.configSchema || { type: 'object', properties: {} }}
-        value={cfg}
-        onChange={(patch) => {
-          const next = { ...cfg, ...patch };
-          setCfg(next);
-          onChangeConfig(patch);
-        }}
-      />
-    </Stack>
-  );
-}
-
-function EdgeDetailsPanel({
-  edge,
-  onChangeRel,
-  onDelete,
-}: {
-  edge: Edge<EdgeData>;
-  onChangeRel: (rel: EdgeRel) => void;
-  onDelete: () => void;
-}) {
-  const relVal = (edge.data?.rel || 'custom') as EdgeRel;
-  return (
-    <Stack spacing={1.25}>
-      <Typography variant="subtitle1" fontWeight={800} align="center">
-        Connection
-      </Typography>
-      <Typography variant="body2" sx={{ opacity: 0.85 }}>
-        Label this connection to describe how data or actions flow between modules. These hints improve defaults in later steps.
-      </Typography>
-
-      <FormControl fullWidth size="small">
-        <InputLabel id="rel-type">Relationship</InputLabel>
-        <Select
-          labelId="rel-type"
-          label="Relationship"
-          value={relVal}
-          onChange={(e) => onChangeRel(e.target.value as EdgeRel)}
-          MenuProps={OPAQUE_MENU_PROPS as any}
-        >
-          <MenuItem value="reads">reads</MenuItem>
-          <MenuItem value="writes">writes</MenuItem>
-          <MenuItem value="triggers">triggers</MenuItem>
-          <MenuItem value="feeds">feeds</MenuItem>
-          <MenuItem value="calls">calls</MenuItem>
-          <MenuItem value="pays">pays</MenuItem>
-          <MenuItem value="custom">relates to</MenuItem>
-        </Select>
-      </FormControl>
-
-      <Divider />
-
-      <Button color="error" variant="outlined" onClick={onDelete}>
-        Delete connection
-      </Button>
-    </Stack>
-  );
-}
-
-/* =======================
-   Page Wrapper / Export
-======================= */
-export default function Step1({
-  goPrev,
-  goNext,
-}: {
-  goPrev?: () => void;
-  goNext?: () => void;
-}) {
+export default function Step1(props: { goPrev?: () => void; goNext?: () => void; }) {
   return (
     <ReactFlowProvider>
-      <Box sx={{ p: 2 }}>
-        <Step1Inner goPrev={goPrev} goNext={goNext} />
-      </Box>
+      <Step1Inner {...props} />
     </ReactFlowProvider>
   );
 }
