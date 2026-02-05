@@ -6,6 +6,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import CloseIcon from '@mui/icons-material/Close';
 import SendIcon from '@mui/icons-material/Send';
+import { usePathname } from 'next/navigation';
+import { useStudio } from '@/context/StudioContext';
+import { api } from '@/lib/apiClient';
 
 const fabVariants = {
   hidden: { scale: 0, y: 50, opacity: 0 },
@@ -39,18 +42,19 @@ function normalize(s: string) {
 }
 
 function formatTime(d: Date) {
-  // Client clock (works on Vercel too; runs in the browser)
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
 }
 
 export default function Assistant() {
+  const pathname = usePathname();
+  const studio = useStudio();
+
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
 
-  // One tiny switch later: fake -> real
-  const USE_FAKE_AI = true;
-
-  // Chat state
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       id: makeId('assistant'),
@@ -60,37 +64,26 @@ export default function Assistant() {
     },
   ]);
 
-  // Typing / streaming state
   const [isTyping, setIsTyping] = useState(false);
-
-  // Autoscroll ref
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Timers for cleanup
   const typingDelayTimerRef = useRef<number | null>(null);
   const streamTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    // Auto-scroll whenever messages change or typing starts/stops
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages, isTyping]);
 
   useEffect(() => {
-    // Cleanup on unmount
     return () => {
       if (typingDelayTimerRef.current) window.clearTimeout(typingDelayTimerRef.current);
       if (streamTimerRef.current) window.clearInterval(streamTimerRef.current);
     };
   }, []);
 
-  // Updated: normal human questions (these are the ones you’ll ask in the video)
   const scripted = useMemo(() => {
-    const q1 = 'I am on the Fields tab. What should I create first?';
-    const q2 = 'For permissions, should I add fields on the user or make roles separately?';
-    const q3 = 'What do these options actually do when I deploy: API exposed, on-chain, immutable?';
-
     const a1 =
       `Start with the minimum data your explorer and APIs need to work cleanly.\n\n` +
       `A strong order is:\n` +
@@ -104,106 +97,52 @@ export default function Assistant() {
       `Recommended structure:\n` +
       `• User ↔ Role (many-to-many) using a join like UserRole\n` +
       `• Role contains either permission flags or a JSON policy\n\n` +
-      `Why this is better than putting everything on the User:\n` +
-      `• roles are reusable across many users\n` +
-      `• changing access rules doesn’t require editing every user\n` +
-      `• your APIs and admin tooling stay much cleaner\n\n` +
       `If it is truly just one boolean like isAdmin, then a field on User is fine. The moment you have multiple permission types, use Roles.`;
 
     const a3 =
       `These switches control what gets generated and how it behaves:\n\n` +
-      `• API exposed: included in generated endpoints (read/write depends on your actions)\n` +
-      `• On-chain: treated as chain-backed state (written through chain-backed logic)\n` +
+      `• API exposed: included in generated endpoints\n` +
+      `• On-chain: treated as chain-backed state\n` +
       `• Immutable: once written, update actions should not modify it\n\n` +
       `Practical rule:\n` +
-      `• IDs, timestamps, audit facts, signatures → Immutable\n` +
-      `• only fields that must be verifiable/traceable → On-chain\n` +
-      `• derived/display fields → keep off-chain and editable`;
+      `• IDs, timestamps, audit facts → Immutable\n` +
+      `• only fields that must be verifiable → On-chain\n` +
+      `• derived/display fields → keep off-chain`;
 
-    // We match flexibly (so your spoken punctuation/casing won’t break it)
     const match = (user: string) => {
       const t = normalize(user);
 
-      // Q1
-      if (
-        (t.includes('fields tab') || t.includes('fields')) &&
-        (t.includes('what should') || t.includes('create first') || t.includes('start') || t.includes('first'))
-      ) {
-        return a1;
-      }
-
-      // Q2
-      if (t.includes('permission') || t.includes('roles') || t.includes('role')) {
-        if (t.includes('user') || t.includes('fields on the user') || t.includes('separately')) {
-          return a2;
-        }
-      }
-
-      // Q3
-      if (
-        t.includes('api') ||
-        t.includes('api exposed') ||
-        t.includes('on-chain') ||
-        t.includes('on chain') ||
-        t.includes('immutable')
-      ) {
-        if (t.includes('deploy') || t.includes('deployment') || t.includes('when i deploy') || t.includes('what do')) {
-          return a3;
-        }
-      }
+      if ((t.includes('fields') || t.includes('fields tab')) && (t.includes('start') || t.includes('first'))) return a1;
+      if (t.includes('permission') || t.includes('role')) return a2;
+      if ((t.includes('api') || t.includes('on-chain') || t.includes('immutable')) && t.includes('deploy')) return a3;
 
       return null;
     };
 
-    return { q1, q2, q3, match, fallback: `I can help with Fields, Relationships, and Logic & Actions. Ask me what to create, how to model permissions, or what the field options change on deploy.` };
+    return {
+      match,
+      fallback: `I can help with Fields, Relationships, and Logic & Actions. Ask me what to create next, how to model permissions, or what the field options change on deploy.`,
+    };
   }, []);
 
-  function getCeruleAIResponse(userText: string): string {
-    if (!USE_FAKE_AI) {
-      // Later: replace with real API call
-      return 'I’m not connected yet.';
-    }
-
-    const hit = scripted.match(userText);
-    if (hit) return hit;
-
-    // No “demo” wording. No suggested questions shown.
-    return scripted.fallback;
-  }
-
   function streamAssistantMessage(fullText: string) {
-    // Add an assistant message with empty text, then stream into it
     const msgId = makeId('assistant');
     const createdAt = new Date();
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: msgId,
-        role: 'assistant',
-        text: '',
-        createdAt,
-      },
-    ]);
+    setMessages((prev) => [...prev, { id: msgId, role: 'assistant', text: '', createdAt }]);
 
-    // Stream characters in small chunks so it looks natural
     let i = 0;
-
-    const minDelay = 14; // ms
-    const maxDelay = 26; // ms
+    const minDelay = 14;
+    const maxDelay = 26;
 
     const tick = () => {
-      const chunkSize = Math.random() < 0.85 ? 1 : 2; // mostly 1 char, sometimes 2
+      const chunkSize = Math.random() < 0.85 ? 1 : 2;
       const next = fullText.slice(i, i + chunkSize);
       i += chunkSize;
 
       setMessages((prev) =>
         prev.map((m) => (m.id === msgId ? { ...m, text: m.text + next } : m))
       );
-
-      // Autoscroll as the text streams
-      const el = scrollRef.current;
-      if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
 
       if (i >= fullText.length) {
         if (streamTimerRef.current) window.clearInterval(streamTimerRef.current);
@@ -212,21 +151,116 @@ export default function Assistant() {
       }
     };
 
-    // Use interval with randomized pacing
-    if (streamTimerRef.current) window.clearInterval(streamTimerRef.current);
-    streamTimerRef.current = window.setInterval(() => {
-      tick();
-      // randomize interval by resetting (keeps it “human”)
-      if (streamTimerRef.current) {
-        window.clearInterval(streamTimerRef.current);
-        streamTimerRef.current = window.setInterval(tick, Math.floor(minDelay + Math.random() * (maxDelay - minDelay)));
-      }
-    }, Math.floor(minDelay + Math.random() * (maxDelay - minDelay)));
+    streamTimerRef.current = window.setInterval(
+      tick,
+      Math.floor(minDelay + Math.random() * (maxDelay - minDelay))
+    );
   }
 
-  function handleSend() {
+  function buildStudioSnapshot() {
+    const stepFromUrl = (() => {
+      const m = pathname?.match(/\/studio\/(step\d+)/i);
+      return m?.[1] || pathname || 'unknown';
+    })();
+
+    return {
+      currentRoute: pathname,
+      currentStep: stepFromUrl,
+      studioState: {
+        projectId: studio.projectId,
+        slug: studio.slug,
+        projectType: studio.projectType,
+        templateId: studio.templateId,
+        workspaceId: studio.workspaceId,
+        selectedModules: studio.selectedModules,
+        appMetadata: studio.appMetadata,
+        networkConfig: studio.networkConfig,
+        appGoal: studio.appGoal,
+      },
+    };
+  }
+
+  function loadProjectMemoryKey() {
+    const id = studio.projectId || studio.slug || 'local';
+    return `ceruleai:memory:${id}`;
+  }
+
+  function readProjectMemory() {
+    try {
+      const k = loadProjectMemoryKey();
+      const raw = localStorage.getItem(k);
+      if (!raw) return {};
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+
+  function writeProjectMemory(next: any) {
+    try {
+      const k = loadProjectMemoryKey();
+      localStorage.setItem(k, JSON.stringify(next));
+    } catch {}
+  }
+
+  function buildProjectMemory() {
+    const prev = readProjectMemory();
+
+    const next = {
+      ...prev,
+      projectId: studio.projectId,
+      slug: studio.slug,
+      projectType: studio.projectType,
+      templateId: studio.templateId,
+      selectedModules: studio.selectedModules,
+      appMetadata: studio.appMetadata,
+      networkConfig: studio.networkConfig,
+      appGoal: studio.appGoal,
+      updatedAt: new Date().toISOString(),
+    };
+
+    writeProjectMemory(next);
+    return next;
+  }
+
+  function toHistoryPayload(msgs: ChatMessage[]) {
+    const budget = 12000;
+    const out: { role: 'user' | 'assistant'; text: string }[] = [];
+    let used = 0;
+
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i];
+      const line = `${m.role}:${m.text}\n`;
+      if (used + line.length > budget) break;
+      out.unshift({ role: m.role, text: m.text });
+      used += line.length;
+    }
+    return out;
+  }
+
+  async function getRealAIResponse(userText: string) {
+    const studioSnapshot = buildStudioSnapshot();
+    const projectMemory = buildProjectMemory();
+    const history = toHistoryPayload(messages);
+
+    const res = await api<{ reply: string }>(`/api/ceruleai`, {
+      method: 'POST',
+      body: JSON.stringify({
+        message: userText,
+        history,
+        studioSnapshot,
+        projectMemory,
+      }),
+    });
+
+    return res.reply || 'I couldn’t generate a response right now.';
+  }
+
+  async function handleSend() {
     const text = input.trim();
-    if (!text || isTyping) return;
+    if (!text) return;
+
+    setInput('');
 
     const userMsg: ChatMessage = {
       id: makeId('user'),
@@ -235,23 +269,24 @@ export default function Assistant() {
       createdAt: new Date(),
     };
 
-    setInput('');
     setMessages((prev) => [...prev, userMsg]);
-
-    // Start typing indicator, then respond with streaming text
-    const replyText = getCeruleAIResponse(text);
-
     setIsTyping(true);
 
-    // Delay before response (feels real)
-    const base = 650;
-    const jitter = Math.floor(Math.random() * 550); // 0..550
-    const delayMs = base + jitter;
+    const baseDelay = 450 + Math.floor(Math.random() * 350);
 
-    if (typingDelayTimerRef.current) window.clearTimeout(typingDelayTimerRef.current);
-    typingDelayTimerRef.current = window.setTimeout(() => {
-      streamAssistantMessage(replyText);
-    }, delayMs);
+    typingDelayTimerRef.current = window.setTimeout(async () => {
+      try {
+        const answer = await getRealAIResponse(text);
+        streamAssistantMessage(answer);
+      } catch (e: any) {
+        setIsTyping(false);
+        streamAssistantMessage(
+          typeof e?.message === 'string'
+            ? `Something went wrong: ${e.message}`
+            : 'Something went wrong while generating the response.'
+        );
+      }
+    }, baseDelay);
   }
 
   return (
@@ -280,7 +315,6 @@ export default function Assistant() {
           sx: {
             width: { xs: '90%', sm: 400 },
             border: 'none',
-            // Glass theme directly as Drawer is a portal
             backdropFilter: 'blur(20px) saturate(180%)',
             WebkitBackdropFilter: 'blur(20px) saturate(180%)',
             backgroundColor: (theme) => theme.palette.background.paper,
@@ -324,8 +358,19 @@ export default function Assistant() {
                       px: 1.5,
                       py: 1.25,
                       borderRadius: 2,
-                      bgcolor: isUser ? 'rgba(59, 130, 246, 0.18)' : 'rgba(255,255,255,0.06)',
-                      border: '1px solid rgba(255,255,255,0.10)',
+                      bgcolor: (theme) =>
+                        isUser
+                          ? theme.palette.mode === 'dark'
+                            ? 'rgba(59, 130, 246, 0.18)'
+                            : 'rgba(25, 118, 210, 0.12)'
+                          : theme.palette.mode === 'dark'
+                            ? 'rgba(255,255,255,0.06)'
+                            : 'rgba(0,0,0,0.04)',
+                      border: (theme) =>
+                        theme.palette.mode === 'dark'
+                          ? '1px solid rgba(255,255,255,0.10)'
+                          : '1px solid rgba(0,0,0,0.08)',
+                      color: 'text.primary',
                       whiteSpace: 'pre-line',
                     }}
                   >
@@ -340,7 +385,6 @@ export default function Assistant() {
               );
             })}
 
-            {/* Typing indicator */}
             {isTyping && (
               <Box sx={{ display: 'flex', justifyContent: 'flex-start', mb: 1.25 }}>
                 <Box
@@ -348,8 +392,12 @@ export default function Assistant() {
                     px: 1.5,
                     py: 1.25,
                     borderRadius: 2,
-                    bgcolor: 'rgba(255,255,255,0.06)',
-                    border: '1px solid rgba(255,255,255,0.10)',
+                    bgcolor: (theme) =>
+                      theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                    border: (theme) =>
+                      theme.palette.mode === 'dark'
+                        ? '1px solid rgba(255,255,255,0.10)'
+                        : '1px solid rgba(0,0,0,0.08)',
                   }}
                 >
                   <Box
@@ -369,35 +417,9 @@ export default function Assistant() {
                       CeruleAI is typing
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 0.5 }}>
-                      <Box
-                        sx={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: 999,
-                          bgcolor: 'rgba(255,255,255,0.8)',
-                          animation: 'dotBlink 1.1s infinite',
-                        }}
-                      />
-                      <Box
-                        sx={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: 999,
-                          bgcolor: 'rgba(255,255,255,0.8)',
-                          animation: 'dotBlink 1.1s infinite',
-                          animationDelay: '0.18s',
-                        }}
-                      />
-                      <Box
-                        sx={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: 999,
-                          bgcolor: 'rgba(255,255,255,0.8)',
-                          animation: 'dotBlink 1.1s infinite',
-                          animationDelay: '0.36s',
-                        }}
-                      />
+                      <Box sx={{ width: 6, height: 6, borderRadius: 999, bgcolor: 'text.primary', opacity: 0.7, animation: 'dotBlink 1.1s infinite' }} />
+                      <Box sx={{ width: 6, height: 6, borderRadius: 999, bgcolor: 'text.primary', opacity: 0.7, animation: 'dotBlink 1.1s infinite', animationDelay: '0.18s' }} />
+                      <Box sx={{ width: 6, height: 6, borderRadius: 999, bgcolor: 'text.primary', opacity: 0.7, animation: 'dotBlink 1.1s infinite', animationDelay: '0.36s' }} />
                     </Box>
                   </Box>
                 </Box>
