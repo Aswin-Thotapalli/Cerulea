@@ -3,6 +3,7 @@ import { db } from '@/db/client';
 import { projects, workspaces } from '@/db/schema';
 import { eq, and, like, desc } from 'drizzle-orm';
 import slugifyLib from 'slugify';
+import { getSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,42 +11,28 @@ function slugify(input: string) {
   return slugifyLib(input, { lower: true, strict: true, trim: true });
 }
 
-// GET /api/projects?workspaceId=&q=&limit=&offset=
+// GET /api/projects?q=&limit=&offset=
 export async function GET(req: Request) {
   try {
+    const session = await getSession();
+    if (!session?.user?.id) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const userId = session.user.id;
+
     const { searchParams } = new URL(req.url);
-    const workspaceId = searchParams.get('workspaceId');
     const q = searchParams.get('q') || '';
     const limit = Math.min(parseInt(searchParams.get('limit') || '50', 10), 200);
     const offset = parseInt(searchParams.get('offset') || '0', 10);
 
-    const whereClauses: any[] = [];
-    if (workspaceId) whereClauses.push(eq(projects.workspaceId as any, workspaceId));
-
     const nameLike = q ? `%${q}%` : null;
 
     let rows;
-    if (whereClauses.length && nameLike) {
+    if (nameLike) {
       rows = await db
         .select()
         .from(projects)
-        .where(and(...whereClauses, like(projects.name as any, nameLike)))
-        .limit(limit)
-        .offset(offset)
-        .orderBy(desc(projects.createdAt as any));
-    } else if (whereClauses.length) {
-      rows = await db
-        .select()
-        .from(projects)
-        .where(and(...whereClauses))
-        .limit(limit)
-        .offset(offset)
-        .orderBy(desc(projects.createdAt as any));
-    } else if (nameLike) {
-      rows = await db
-        .select()
-        .from(projects)
-        .where(like(projects.name as any, nameLike))
+        .where(and(eq(projects.userId as any, userId), like(projects.name as any, nameLike)))
         .limit(limit)
         .offset(offset)
         .orderBy(desc(projects.createdAt as any));
@@ -53,6 +40,7 @@ export async function GET(req: Request) {
       rows = await db
         .select()
         .from(projects)
+        .where(eq(projects.userId as any, userId))
         .limit(limit)
         .offset(offset)
         .orderBy(desc(projects.createdAt as any));
@@ -66,6 +54,7 @@ export async function GET(req: Request) {
       projectType: r.projectType,
       workspaceId: r.workspaceId,
       status: r.status ?? 'draft',
+      legacyMode: r.legacyMode ?? 'none',
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     }));
@@ -77,9 +66,14 @@ export async function GET(req: Request) {
 }
 
 // POST /api/projects
-// Body: { name, slug?, description?, projectType: 'dapp'|'blockchain', templateIds?: string[], workspaceId?: string, status?: string }
 export async function POST(req: Request) {
   try {
+    const session = await getSession();
+    if (!session?.user?.id) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const userId = session.user.id;
+
     const body = await req.json();
 
     const name: string = (body?.name || '').trim();
@@ -97,48 +91,26 @@ export async function POST(req: Request) {
 
     const templateIds: string[] = Array.isArray(body?.templateIds) ? body.templateIds : [];
 
-    // --- Validate workspaceId. If not found, set NULL to avoid FK failure.
     let workspaceId: string | null = body?.workspaceId ?? null;
-    if (workspaceId && typeof workspaceId === 'string' && workspaceId.trim().length > 0) {
-      const ws = await db
-        .select({ id: workspaces.id })
-        .from(workspaces)
-        .where(eq(workspaces.id as any, workspaceId));
-      if (ws.length === 0) {
-        workspaceId = null;
-      }
-    } else {
-      workspaceId = null;
+    if (workspaceId) {
+      const ws = await db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id as any, workspaceId));
+      if (ws.length === 0) workspaceId = null;
     }
 
-    // slug (auto from name if not provided), ensure uniqueness
     let slug: string = (body?.slug && String(body.slug).trim()) || slugify(name);
-    if (slug) {
-      let candidate = slug;
-      let n = 2;
-      // ensure unique slug
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const existing = await db
-          .select({ id: projects.id })
-          .from(projects)
-          .where(eq(projects.slug as any, candidate));
-        if (existing.length === 0) { slug = candidate; break; }
-        candidate = `${slug}-${n++}`;
-      }
+    let candidate = slug;
+    let n = 2;
+    while (true) {
+      const existing = await db.select({ id: projects.id }).from(projects).where(eq(projects.slug as any, candidate));
+      if (existing.length === 0) { slug = candidate; break; }
+      candidate = `${slug}-${n++}`;
     }
 
     const id =
       (body?.id && String(body.id)) ||
-      (globalThis.crypto?.randomUUID?.()
-        ? globalThis.crypto.randomUUID()
-        : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+      (globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
 
-    // Minimal Step 1 blueprint stub (Step 1 will PATCH real data later)
-    const createdBlueprint = {
-      modules: [],
-      graph: { nodes: [], edges: [] },
-    };
+    const createdBlueprint = { modules: [], graph: { nodes: [], edges: [] } };
 
     await db.insert(projects).values({
       id,
@@ -147,9 +119,11 @@ export async function POST(req: Request) {
       description: body?.description ?? null,
       projectType,
       workspaceId,
+      userId,
       selectedTemplateIds: JSON.stringify(templateIds) as any,
       blueprint: JSON.stringify(createdBlueprint) as any,
       status: (body?.status ?? 'draft') as any,
+      legacyMode: (body?.legacyMode ?? 'none') as any,
     });
 
     return NextResponse.json({ ok: true, id });

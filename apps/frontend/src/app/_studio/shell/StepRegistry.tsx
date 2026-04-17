@@ -60,3 +60,9 @@ export const STEP_REGISTRY: StepMeta[] = [
 
 // Back-compat alias for code that still imports ALL_STEPS
 export const ALL_STEPS = STEP_REGISTRY;
+
+// Helpers used by StudioHeader and StudioFooter
+export const TOTAL_STEPS = STEP_REGISTRY.length;
+export function getStepLabel(step: number): string {
+  return STEP_REGISTRY[step - 1]?.label || `Step ${step}`;
+}

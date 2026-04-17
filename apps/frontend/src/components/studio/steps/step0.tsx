@@ -1,7 +1,10 @@
 'use client';
 
 import * as React from 'react';
+import StepGuidance from '@/components/studio/StepGuidance';
 import { useStudio } from '@/context/StudioContext';
+import { useSession } from 'next-auth/react';
+import AuthModal from '@/components/auth/AuthModal';
 import {
   Box, Grid, Typography, Stack, Paper, Button, Chip, TextField, Select, MenuItem,
   InputLabel, FormControl, IconButton, Tooltip, Divider,
@@ -37,7 +40,8 @@ type Template = {
   preinstalledModules: string[];
 };
 
-type Step0Phase = 'choose-type' | 'gallery' | 'details';
+type Step0Phase = 'choose-type' | 'legacy-question' | 'gallery' | 'details';
+type LegacyMode = 'none' | 'connect' | 'port';
 
 /* ---------- Utils ---------- */
 function slugify(raw: string) {
@@ -168,10 +172,15 @@ const OPAQUE_MENU_PROPS = {
 export default function Step0({ goNext }: { goNext: () => void }) {
   const theme = useTheme();
   const { projectType, templateId, appMetadata, workspaceId, setStudioState } = useStudio();
+  const { data: session } = useSession();
 
   // State
   const [phase, setPhase] = React.useState<Step0Phase>(projectType ? 'gallery' : 'choose-type');
   const [dType, setDType] = React.useState<ProjectType | null>(projectType);
+  const [authModalOpen, setAuthModalOpen] = React.useState(false);
+  const [pendingType, setPendingType] = React.useState<ProjectType | null>(null);
+  const [legacyMode, setLegacyMode] = React.useState<LegacyMode>('none');
+  const [legacyStep, setLegacyStep] = React.useState<'has-legacy' | 'how-to-proceed'>('has-legacy');
   const [templates, setTemplates] = React.useState<Template[]>([]);
   const [loadingTemplates, setLoadingTemplates] = React.useState(false);
   const [workspaces, setWorkspaces] = React.useState<Workspace[]>([]);
@@ -225,9 +234,9 @@ export default function Step0({ goNext }: { goNext: () => void }) {
   React.useEffect(() => { if (!slugDirty) setSlug(slugify(name)); }, [name, slugDirty]);
 
   /* ---- Handlers ---- */
-  const chooseType = (ptype: ProjectType) => {
+  const proceedToGallery = (ptype: ProjectType, lmode: LegacyMode = 'none') => {
     setDType(ptype);
-    setStudioState({ projectType: ptype, templateId: null });
+    setStudioState({ projectType: ptype, templateId: null, legacyMode: lmode } as any);
     setSelectedTemplate(null);
     setSearch('');
     if (typeof window !== 'undefined') {
@@ -237,6 +246,36 @@ export default function Step0({ goNext }: { goNext: () => void }) {
     }
     setPhase('gallery');
     loadTemplates(ptype);
+  };
+
+  const chooseType = (ptype: ProjectType) => {
+    // Gate: require login before Blueprint selection
+    if (!session) {
+      setPendingType(ptype);
+      setAuthModalOpen(true);
+      return;
+    }
+    if (ptype === 'blockchain') {
+      setDType(ptype);
+      setLegacyStep('has-legacy');
+      setPhase('legacy-question');
+    } else {
+      proceedToGallery(ptype);
+    }
+  };
+
+  const handleLegacyChoice = (hasLegacy: boolean) => {
+    if (!hasLegacy) {
+      setLegacyMode('none');
+      proceedToGallery('blockchain', 'none');
+    } else {
+      setLegacyStep('how-to-proceed');
+    }
+  };
+
+  const handleLegacyProceed = (mode: 'connect' | 'port') => {
+    setLegacyMode(mode);
+    proceedToGallery('blockchain', mode);
   };
 
   const selectTemplate = (tpl: Template | null) => {
@@ -317,15 +356,45 @@ export default function Step0({ goNext }: { goNext: () => void }) {
 
   return (
     // MAIN LAYOUT: Flex Column
-    <Box sx={{ 
-      width: '100%', 
-      height: 'calc(100vh - 60px)', // Occupy full visible height below app header
-      position: 'fixed', inset: 0, top: 60, // Adjust top based on global header
-      overflow: 'hidden', 
+    <Box sx={{
+      width: '100%',
+      position: 'fixed', inset: 0, top: 64,
+      overflow: 'hidden',
       bgcolor: 'background.default',
-      display: 'flex', 
+      display: 'flex',
       flexDirection: 'column'
     }}>
+
+      <StepGuidance
+        stepKey="step0"
+        title="Choose Your Project Type"
+        subtitle="STEP 1 OF 7"
+        description="This is where your project begins. Select whether you're building a decentralized application (dApp) or deploying a Private Blockchain network."
+        steps={[
+          { first: 'Pick a project type', next: 'Select "dApp" for public blockchain applications or "Private Blockchain" for enterprise deployments.' },
+          { first: 'Browse templates', next: 'Choose a starting template that matches your use case (DEX, NFT Marketplace, Governance, etc.).' },
+          { first: 'Configure basics', next: 'Enter your project name and set up foundational parameters like consensus and token details.' },
+        ]}
+        tip="Not sure which to pick? dApp is for consumer-facing products. Private Blockchain is for internal enterprise systems with custom governance."
+      />
+
+      {/* Auth gate modal appears after choose-type if user is not logged in */}
+      <AuthModal
+        open={authModalOpen}
+        title="Sign in to continue"
+        subtitle="Create a free account or sign in to start building your project."
+        onSuccess={() => {
+          setAuthModalOpen(false);
+          if (pendingType === 'blockchain') {
+            setDType('blockchain');
+            setLegacyStep('has-legacy');
+            setPhase('legacy-question');
+          } else if (pendingType) {
+            proceedToGallery(pendingType);
+          }
+        }}
+        onClose={() => setAuthModalOpen(false)}
+      />
       
       {/* Background Ambience */}
       <Box sx={{ position: 'absolute', inset: 0, opacity: 0.4, zIndex: -1, 
@@ -354,24 +423,106 @@ export default function Step0({ goNext }: { goNext: () => void }) {
            <Fade in mountOnEnter unmountOnExit timeout={400}>
              <Stack spacing={6} alignItems="center" justifyContent="center" sx={{ width: '100%', maxWidth: 1000, px: 4, my: 'auto' }}>
                 <Stack spacing={1} textAlign="center">
-                   <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1 }}>STEP 1 OF 6</Typography>
-                   <Typography variant="h3" fontWeight={900} sx={{ letterSpacing: -1 }}>Project Foundation</Typography>
-                   <Typography variant="h6" color="text.secondary" fontWeight={400}>Choose your architectural foundation.</Typography>
+                   <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1 }}>STEP 1 OF 6: PROJECT FOUNDATION</Typography>
+                   <Typography variant="h3" fontWeight={900} sx={{ letterSpacing: -1 }}>What are you building?</Typography>
+                   <Typography variant="h6" color="text.secondary" fontWeight={400}>This determines the modules, templates, and infrastructure available to you.</Typography>
                 </Stack>
 
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={4} width="100%" justifyContent="center">
                    <PortalCard onClick={() => chooseType('dapp')}>
                       <Box sx={{ p: 3, mb: 3, borderRadius: '50%', bgcolor: alpha(theme.palette.primary.main, 0.1), color: 'primary.main' }}><AutoAwesomeMosaicIcon sx={{ fontSize: 64 }} /></Box>
                       <Typography variant="h4" fontWeight={800} gutterBottom>dApp</Typography>
-                      <Typography variant="body1" color="text.secondary" align="center" sx={{ px: 4 }}>Decentralized Application on a shared public ledger.</Typography>
+                      <Typography variant="body1" color="text.secondary" align="center" sx={{ px: 4 }}>
+                        A decentralised application that runs on a shared public blockchain. Users own their data and assets via wallets.
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 2, opacity: 0.7 }}>e.g. NFT marketplace, DeFi platform, DAO voting app</Typography>
                    </PortalCard>
 
                    <PortalCard onClick={() => chooseType('blockchain')}>
                       <Box sx={{ p: 3, mb: 3, borderRadius: '50%', bgcolor: alpha(theme.palette.secondary.main, 0.1), color: 'secondary.main' }}><LanIcon sx={{ fontSize: 64 }} /></Box>
                       <Typography variant="h4" fontWeight={800} gutterBottom>Private Blockchain</Typography>
-                      <Typography variant="body1" color="text.secondary" align="center" sx={{ px: 4 }}>Sovereign Network with custom consensus.</Typography>
+                      <Typography variant="body1" color="text.secondary" align="center" sx={{ px: 4 }}>
+                        A fully owned, sovereign blockchain network with your own consensus, validators, and token. You control who participates.
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 2, opacity: 0.7 }}>e.g. Supply chain ledger, CBDC, enterprise settlement network</Typography>
                    </PortalCard>
                 </Stack>
+             </Stack>
+           </Fade>
+        )}
+
+        {/* PHASE 1.5: LEGACY QUESTION (only for Private Blockchain) */}
+        {phase === 'legacy-question' && (
+           <Fade in mountOnEnter unmountOnExit timeout={400}>
+             <Stack spacing={6} alignItems="center" justifyContent="center" sx={{ width: '100%', maxWidth: 760, px: 4, my: 'auto' }}>
+                <Stack spacing={1} textAlign="center">
+                   <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1 }}>STEP 1 OF 6: PRIVATE BLOCKCHAIN</Typography>
+                   {legacyStep === 'has-legacy' ? (
+                     <>
+                       <Typography variant="h3" fontWeight={900} sx={{ letterSpacing: -1 }}>Existing Systems?</Typography>
+                       <Typography variant="h6" color="text.secondary" fontWeight={400}>
+                         Do you have an existing legacy system you want to integrate or migrate?
+                       </Typography>
+                     </>
+                   ) : (
+                     <>
+                       <Typography variant="h3" fontWeight={900} sx={{ letterSpacing: -1 }}>Integration Strategy</Typography>
+                       <Typography variant="h6" color="text.secondary" fontWeight={400}>
+                         How would you like to proceed with your legacy system?
+                       </Typography>
+                     </>
+                   )}
+                </Stack>
+
+                {legacyStep === 'has-legacy' ? (
+                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} width="100%" justifyContent="center">
+                     <PortalCard onClick={() => handleLegacyChoice(true)} sx={{ height: 280, maxWidth: 340 }}>
+                        <Box sx={{ p: 3, mb: 2, borderRadius: '50%', bgcolor: alpha(theme.palette.warning.main, 0.1), color: 'warning.main' }}>
+                           <DnsIcon sx={{ fontSize: 48 }} />
+                        </Box>
+                        <Typography variant="h5" fontWeight={800} gutterBottom>Yes, I have one</Typography>
+                        <Typography variant="body2" color="text.secondary" align="center" sx={{ px: 3 }}>I want to integrate with or migrate from an existing system (ERP, CRM, database, etc.)</Typography>
+                     </PortalCard>
+
+                     <PortalCard onClick={() => handleLegacyChoice(false)} sx={{ height: 280, maxWidth: 340 }}>
+                        <Box sx={{ p: 3, mb: 2, borderRadius: '50%', bgcolor: alpha(theme.palette.success.main, 0.1), color: 'success.main' }}>
+                           <BoltIcon sx={{ fontSize: 48 }} />
+                        </Box>
+                        <Typography variant="h5" fontWeight={800} gutterBottom>No, starting fresh</Typography>
+                        <Typography variant="body2" color="text.secondary" align="center" sx={{ px: 3 }}>Building everything on blockchain from scratch, no legacy systems to deal with.</Typography>
+                     </PortalCard>
+                  </Stack>
+                ) : (
+                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} width="100%" justifyContent="center">
+                     <PortalCard onClick={() => handleLegacyProceed('connect')} sx={{ height: 320, maxWidth: 340 }}>
+                        <Box sx={{ p: 3, mb: 2, borderRadius: '50%', bgcolor: alpha(theme.palette.primary.main, 0.1), color: 'primary.main' }}>
+                           <DnsIcon sx={{ fontSize: 48 }} />
+                        </Box>
+                        <Typography variant="h5" fontWeight={800} gutterBottom>Connect (Hybrid)</Typography>
+                        <Typography variant="body2" color="text.secondary" align="center" sx={{ px: 3 }}>
+                           Keep your existing system running. Add a blockchain layer alongside it for auditability, tokenisation, or governance.
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ mt: 1, opacity: 0.7 }}>Least disruption, recommended for most enterprises</Typography>
+                     </PortalCard>
+
+                     <PortalCard onClick={() => handleLegacyProceed('port')} sx={{ height: 320, maxWidth: 340 }}>
+                        <Box sx={{ p: 3, mb: 2, borderRadius: '50%', bgcolor: alpha(theme.palette.secondary.main, 0.1), color: 'secondary.main' }}>
+                           <LanIcon sx={{ fontSize: 48 }} />
+                        </Box>
+                        <Typography variant="h5" fontWeight={800} gutterBottom>Full Port (Migrate)</Typography>
+                        <Typography variant="body2" color="text.secondary" align="center" sx={{ px: 3 }}>
+                           Migrate all your data and business logic from the legacy system onto the new blockchain. Clean slate, fully decentralised.
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ mt: 1, opacity: 0.7 }}>Maximum transformation, for greenfield replacements</Typography>
+                     </PortalCard>
+                  </Stack>
+                )}
+
+                {legacyStep === 'how-to-proceed' && (
+                  <Button variant="text" onClick={() => setLegacyStep('has-legacy')} startIcon={<ArrowBackIcon />}>
+                    Back
+                  </Button>
+                )}
              </Stack>
            </Fade>
         )}
@@ -381,10 +532,15 @@ export default function Step0({ goNext }: { goNext: () => void }) {
            <Fade in mountOnEnter unmountOnExit timeout={400}>
              <Box sx={{ width: '100%', maxWidth: 900, px: 4 }}>
                 {/* Header */}
-                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 4 }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
                    <Box>
-                      <Typography variant="overline" fontWeight={800} color="primary">STEP 1 OF 6</Typography>
-                      <Typography variant="h4" fontWeight={900}>Select Blueprint</Typography>
+                      <Typography variant="overline" fontWeight={800} color="primary">
+                        STEP 1 OF 6: {dType === 'blockchain' ? 'PRIVATE BLOCKCHAIN' : 'DAPP'}{legacyMode !== 'none' ? ` · LEGACY ${legacyMode.toUpperCase()}` : ''}
+                      </Typography>
+                      <Typography variant="h4" fontWeight={900}>Choose a Starting Template</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                        Templates pre-install relevant modules so you don't start from zero. You can add or remove modules in the next step.
+                      </Typography>
                    </Box>
                    <Stack direction="row" alignItems="center" spacing={3}>
                       <Tabs value={categoryFilter} onChange={(_, v) => setCategoryFilter(v)} sx={{ minHeight: 0 }}>
@@ -449,8 +605,11 @@ export default function Step0({ goNext }: { goNext: () => void }) {
            <Fade in mountOnEnter unmountOnExit timeout={400}>
              <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', px: 4 }}>
                 <Box sx={{ width: '100%', maxWidth: 1100, mb: 2 }}>
-                   <Typography variant="overline" fontWeight={800} color="primary">STEP 1 OF 6</Typography>
-                   <Typography variant="h4" fontWeight={900}>Mission Parameters</Typography>
+                   <Typography variant="overline" fontWeight={800} color="primary">STEP 1 OF 6: PROJECT CONFIGURATION</Typography>
+                   <Typography variant="h4" fontWeight={900}>Configure Your Project</Typography>
+                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                     Give your project a name and configure the core parameters. These settings define how your {dType === 'blockchain' ? 'blockchain network' : 'dApp'} will be deployed.
+                   </Typography>
                 </Box>
 
                 <SplitGlassPanel elevation={0}>

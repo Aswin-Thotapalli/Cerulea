@@ -12,7 +12,7 @@ let lightTheme = createTheme({
     mode: 'light',
     primary: { main: '#3d5afe' },
     secondary: { main: '#9c27b0' },
-    background: { default: '#ffffff', paper: 'rgba(255, 255, 255, 0.4)' },
+    background: { default: '#f4f6fa', paper: '#ffffff' },
     text: { primary: '#172b4d', secondary: '#5e6c84' },
   },
   ...commonSettings,
@@ -20,9 +20,47 @@ let lightTheme = createTheme({
 
 lightTheme = createTheme(lightTheme, {
   components: {
-    // NOTE: The faulty MuiPaper override has been REMOVED.
     MuiAppBar: { styleOverrides: { root: { color: lightTheme.palette.text.primary }}},
     MuiButton: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600, borderRadius: '999px', boxShadow: 'none' }}},
+    MuiTooltip: {
+      styleOverrides: {
+        tooltip: {
+          backgroundColor: 'rgba(255,255,255,0.98)',
+          color: '#172b4d',
+          border: '1px solid rgba(0,0,0,0.12)',
+          backdropFilter: 'blur(12px)',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
+          borderRadius: 8,
+          fontSize: '0.78rem',
+          padding: '8px 12px',
+        },
+        arrow: { color: 'rgba(255,255,255,0.98)' },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#ffffff',
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiPopover: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#ffffff',
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiMenu: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#ffffff',
+          backgroundImage: 'none',
+        },
+      },
+    },
   },
 });
 
@@ -32,7 +70,7 @@ let darkTheme = createTheme({
     mode: 'dark',
     primary: { main: '#448aff' },
     secondary: { main: '#ce93d8' },
-    background: { default: '#0d1117', paper: 'rgba(29, 39, 58, 0.5)' },
+    background: { default: '#0d1117', paper: '#1a2035' },
     text: { primary: '#e6edf3', secondary: '#8b949e' },
   },
   ...commonSettings,
@@ -40,8 +78,46 @@ let darkTheme = createTheme({
 
 darkTheme = createTheme(darkTheme, {
   components: {
-    // NOTE: The faulty MuiPaper override has been REMOVED.
     MuiButton: { ...lightTheme.components?.MuiButton },
+    MuiTooltip: {
+      styleOverrides: {
+        tooltip: {
+          backgroundColor: 'rgba(20,20,24,0.98)',
+          color: '#e6edf3',
+          border: '1px solid rgba(255,255,255,0.1)',
+          backdropFilter: 'blur(12px)',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
+          borderRadius: 8,
+          fontSize: '0.78rem',
+          padding: '8px 12px',
+        },
+        arrow: { color: 'rgba(20,20,24,0.98)' },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#1a1f2e',
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiPopover: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#1a1f2e',
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiMenu: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#1a1f2e',
+          backgroundImage: 'none',
+        },
+      },
+    },
   },
 });
 

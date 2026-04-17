@@ -1,8 +1,0 @@
-{
-  "name": "Cerulea Token",
-  "symbol": "CBC",
-  "totalSupply": 1000000,
-  "initialPrice": 0.05,
-  "inflationRate": 2.5,
-  "distribution": "60% Public, 20% Team, 20% Reserve"
-}

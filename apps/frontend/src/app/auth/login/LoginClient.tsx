@@ -19,10 +19,16 @@ export default function LoginPage() {
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null); setLoading(true);
-    const res = await signIn('credentials', { redirect: false, email, password });
-    setLoading(false);
-    if (res?.error) return setErr('Invalid email or password.');
-    router.push(next);
+    try {
+      const res = await signIn('credentials', { redirect: false, email, password });
+      setLoading(false);
+      if (res?.error) return setErr('Invalid email or password.');
+      // Hard redirect so middleware runs fresh and enforces the pricing gate
+      window.location.href = next;
+    } catch {
+      setLoading(false);
+      setErr('Something went wrong. Please try again.');
+    }
   };
 
   return (

@@ -5,6 +5,7 @@ import { users, profiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { hashPassword } from "@/lib/passwords";
+import { randomUUID } from "crypto";
 
 const RegisterSchema = z.object({
   email: z.string().email(),
@@ -24,11 +25,13 @@ export async function POST(req: Request) {
   if (existing) return NextResponse.json({ error: "Email already in use" }, { status: 409 });
 
   const hashed = await hashPassword(parsed.data.password);
+  const userId = randomUUID();
   const [newUser] = await db.insert(users)
-    .values({ email, hashedPassword: hashed, name: parsed.data.name })
+    .values({ id: userId, email, hashedPassword: hashed, name: parsed.data.name })
     .returning({ id: users.id });
 
   await db.insert(profiles).values({
+    id: randomUUID(),
     userId: newUser.id,
     displayName: parsed.data.name,
     company: parsed.data.company,

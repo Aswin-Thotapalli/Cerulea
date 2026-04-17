@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState, useCallback } from "react";
+import StepGuidance from '@/components/studio/StepGuidance';
 import {
   Alert,
   Box,
@@ -145,7 +146,7 @@ function buildPalette(track: ProjectType): PaletteItem[] {
     { id: "c_divider", kind: "component", label: "Divider", category: "Components", type: "Divider", preview: {} },
     { id: "c_chip", kind: "component", label: "Chip", category: "Components", type: "Chip", preview: { label: "Chip" } },
     { id: "c_alert", kind: "component", label: "Alert", category: "Components", type: "Alert", preview: { severity: "info", text: "Alert message" } },
-    { id: "c_stat", kind: "component", label: "Stat", category: "Components", type: "Stat", preview: { label: "Metric", value: "—", helper: "Click to bind" } },
+    { id: "c_stat", kind: "component", label: "Stat", category: "Components", type: "Stat", preview: { label: "Metric", value: "N/A", helper: "Click to bind" } },
     { id: "c_table", kind: "component", label: "Table", category: "Components", type: "Table", preview: { title: "Table", columns: ["id", "name", "status"], rows: 5 } },
     { id: "c_form", kind: "component", label: "Form", category: "Components", type: "Form", preview: { title: "Create Record", fields: ["name", "email"], submitLabel: "Submit" } },
   ];
@@ -159,7 +160,7 @@ function buildPalette(track: ProjectType): PaletteItem[] {
     { id: "c_features", kind: "component", label: "Feature List", category: "Components", type: "FeatureList", preview: { title: "Features", items: ["Fast", "Secure", "Customizable"] } },
   ];
 
-  // IMPORTANT: Templates are the “Presets” you wanted — but fully working.
+  // IMPORTANT: Templates are the “Presets” you wanted but fully working.
   const commonTemplates: PaletteItem[] = [
     { id: "t_crud_list", kind: "template", label: "Template: List + Details", category: "Templates", templateId: "crud_list_details" },
     { id: "t_crud_form", kind: "template", label: "Template: Create/Edit Form", category: "Templates", templateId: "crud_form" },
@@ -260,7 +261,7 @@ function renderElement(el: UiElement, binding?: UiBinding) {
             {p.label ?? "Stat"}
           </Typography>
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
-            {p.value ?? "—"}
+            {p.value ?? "N/A"}
           </Typography>
           <Typography variant="caption" sx={{ opacity: 0.7 }}>
             {p.helper ?? ""}
@@ -615,9 +616,9 @@ export default function Step5({
 
       if (templateId === "chain_dashboard") {
         const h = make("Heading", { text: "Network Dashboard", variant: "h5" });
-        const s1 = make("Stat", { label: "Blocks", value: "—", helper: "bind to runtime" });
-        const s2 = make("Stat", { label: "TPS", value: "—", helper: "bind to runtime" });
-        const s3 = make("Stat", { label: "Validators", value: "—", helper: "bind to runtime" });
+        const s1 = make("Stat", { label: "Blocks", value: "N/A", helper: "bind to runtime" });
+        const s2 = make("Stat", { label: "TPS", value: "N/A", helper: "bind to runtime" });
+        const s3 = make("Stat", { label: "Validators", value: "N/A", helper: "bind to runtime" });
         const t = make("Table", { title: "Recent Activity", columns: ["time", "type", "details"], rows: 8 });
         return {
           elements: [h, s1, s2, s3, t],
@@ -862,6 +863,18 @@ export default function Step5({
 
   return (
     <Box sx={{ minHeight: "calc(100vh - 64px)", px: 1 }}>
+      <StepGuidance
+        stepKey="step5"
+        title="UI Builder"
+        subtitle="STEP 6 OF 7"
+        description="Design the user interface for your application. Choose from pre-built page templates and customize the layout, colors, and components to match your brand."
+        steps={[
+          { first: 'Choose a page template', next: 'Select from Dashboard, Marketplace, Portfolio, Governance, or a blank canvas.' },
+          { first: 'Drag components onto the canvas', next: 'Add buttons, charts, tables, and cards from the left panel to build your pages.' },
+          { first: 'Configure each component', next: 'Click a component to open its settings: data source, styling, actions, and visibility rules.' },
+        ]}
+        tip="Your entities and modules from previous steps are automatically available as data sources for tables and charts in the UI builder."
+      />
       {/* Header row */}
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
         <Stack direction="row" alignItems="center" spacing={1.5}>
@@ -869,11 +882,12 @@ export default function Step5({
             <ArrowBackIcon />
           </IconButton>
           <Box>
+            <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1 }}>STEP 6 OF 6: UI BUILDER</Typography>
             <Typography variant="h4" sx={{ fontWeight: 900, lineHeight: 1.1 }}>
-              UI Builder
+              Design Your Interface
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {showTrackHint} — drag components/templates onto the canvas, then edit properties and bindings.
+              Drag components from the left panel onto the canvas. Use Templates for pre-built page layouts. Select an element to edit its properties and data bindings on the right.
             </Typography>
           </Box>
         </Stack>

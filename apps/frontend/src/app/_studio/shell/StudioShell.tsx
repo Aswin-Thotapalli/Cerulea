@@ -1,10 +1,53 @@
 'use client';
 
-import React, { useEffect, useMemo, useState, useCallback, Suspense } from 'react';
-import { Box, Container, Stack, Typography, Paper } from '@mui/material';
+import React, { Component, ErrorInfo, useEffect, useMemo, useState, useCallback, Suspense } from 'react';
+import { Box, Container, Stack, Typography, Paper, Button, Fab, Tooltip } from '@mui/material';
+import HexagonOutlinedIcon from '@mui/icons-material/HexagonOutlined';
+import { alpha } from '@mui/material/styles';
 import { ALL_STEPS, StepMeta } from './StepRegistry';
 import { useStudio } from '@/context/StudioContext';
 import { useAutoSave } from '@/lib/useAutoSave';
+import dynamic from 'next/dynamic';
+
+const SmartContractsScreen = dynamic(() => import('@/components/SmartContractsScreen'), { ssr: false });
+const ProjectTrackBar = dynamic(() => import('@/components/studio/ProjectTrackBar'), { ssr: false });
+
+const STEP_SECTION_KEYS = ['type', 'blueprint', 'data', 'economics', 'integrations', 'ui', 'deploy'];
+
+/* ---- Error Boundary so a broken step shows an error, not a blank page ---- */
+class StepErrorBoundary extends Component<
+  { children: React.ReactNode; stepLabel: string },
+  { hasError: boolean; error?: Error }
+> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[StudioShell] Step render error:', error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Box sx={{ p: 4, textAlign: 'center' }}>
+          <Typography variant="h6" color="error" gutterBottom>
+            Something went wrong loading "{this.props.stepLabel}"
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontFamily: 'monospace', whiteSpace: 'pre-wrap' }}>
+            {this.state.error?.message}
+          </Typography>
+          <Button variant="outlined" onClick={() => this.setState({ hasError: false })}>
+            Retry
+          </Button>
+        </Box>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Props passed to each step component
 type StepProps = {
@@ -41,7 +84,7 @@ function BrokenStep({ meta, mod }: { meta: StepMeta; mod: any }) {
 
 // Lazy wrapper that uses StepMeta.loader()
 function makeLazy(meta: StepMeta): React.LazyExoticComponent<React.ComponentType<StepProps>> {
-  return React.lazy(async () => {
+  return React.lazy(async (): Promise<{ default: React.ComponentType<StepProps> }> => {
     try {
       const mod = await meta.loader();
       const candidates: any[] = [
@@ -97,6 +140,7 @@ export default function StudioShell({
     Math.max(0, Math.min(initialStep, currentWorkflow.length - 1))
   );
   const [projectId] = useState<string | null>(initialProjectId);
+  const [contractsOpen, setContractsOpen] = useState(false);
 
   // Clamp index if workflow changes
   useEffect(() => {
@@ -144,14 +188,8 @@ export default function StudioShell({
 
   const { status } = useAutoSave({
     projectId: projectId ?? 'local',
-    bucket: 'project',
+    stepCode: 'project',
     data: projectSnapshot,
-    onRestore: (d) => {
-      const set = (studio as any).setStudioState;
-      if (!set || !d) return;
-      if (d.appMetadata) set({ appMetadata: d.appMetadata });
-      if (d.appGoal) set({ appGoal: d.appGoal });
-    },
   });
 
   const statusText =
@@ -165,6 +203,57 @@ export default function StudioShell({
 
   return (
     <Box sx={{ minHeight: 'calc(100vh - 64px)', display: 'flex', flexDirection: 'column' }}>
+      {/* Smart Contracts Overlay */}
+      {contractsOpen && (
+        <Box
+          sx={{
+            position: 'fixed',
+            inset: 0,
+            top: 64,
+            zIndex: 1400,
+            bgcolor: 'background.default',
+            overflow: 'auto',
+          }}
+        >
+          <SmartContractsScreen
+            onClose={() => setContractsOpen(false)}
+            onGoToBlueprint={() => { setContractsOpen(false); setStepIndex(1); }}
+          />
+        </Box>
+      )}
+
+      {/* Project Progress TrackBar — floats in the NavBar strip (above all step overlays) */}
+      {!contractsOpen && (
+        <Box sx={{ position: 'fixed', top: 14, left: '50%', transform: 'translateX(-50%)', zIndex: 1400, pointerEvents: 'none' }}>
+          <ProjectTrackBar currentStepKey={STEP_SECTION_KEYS[stepIndex] || 'type'} />
+        </Box>
+      )}
+
+      {/* Floating Smart Contracts Button — left side to avoid AI chatbot overlap */}
+      <Fab
+        variant="extended"
+        size="small"
+        onClick={() => setContractsOpen((o) => !o)}
+        sx={{
+          position: 'fixed',
+          bottom: 32,
+          left: 24,
+          zIndex: 1302,
+          bgcolor: contractsOpen ? 'primary.main' : 'background.paper',
+          color: contractsOpen ? 'white' : 'primary.main',
+          border: (t) => `1px solid ${alpha(t.palette.primary.main, 0.5)}`,
+          boxShadow: (t) => `0 4px 24px ${alpha(t.palette.primary.main, 0.3)}`,
+          fontWeight: 700,
+          fontSize: '0.72rem',
+          letterSpacing: 0.4,
+          gap: 0.75,
+          px: 2,
+          '&:hover': { bgcolor: 'primary.main', color: 'white' },
+        }}
+      >
+        <HexagonOutlinedIcon sx={{ fontSize: 16 }} />
+        Smart Contracts
+      </Fab>
       <Container maxWidth="xl" sx={{ flex: 1, py: 3, display: 'flex', flexDirection: 'column' }}>
         {/* Keep a lightweight step header; pages own Back/Next inside themselves */}
         <Stack sx={{ mb: 2 }}>
@@ -177,9 +266,11 @@ export default function StudioShell({
         </Stack>
 
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', width: '100%' }}>
-          <Suspense fallback={<Typography>Loading…</Typography>}>
-            <StepView goNext={goNext} goPrev={goPrev} projectId={projectId} />
-          </Suspense>
+          <StepErrorBoundary stepLabel={step.label || `Step ${stepIndex + 1}`}>
+            <Suspense fallback={<Typography>Loading…</Typography>}>
+              <StepView goNext={goNext} goPrev={goPrev} projectId={projectId} />
+            </Suspense>
+          </StepErrorBoundary>
         </Box>
       </Container>
 

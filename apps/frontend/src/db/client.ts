@@ -44,8 +44,9 @@ sqlite.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
-  passwordHash TEXT,
+  hashedPassword TEXT,
   name TEXT,
+  isTestAccount TEXT DEFAULT 'false',
   createdAt TEXT NOT NULL DEFAULT (datetime('now')),
   updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -57,6 +58,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   userId TEXT NOT NULL,
   displayName TEXT,
   avatarUrl TEXT,
+  company TEXT,
+  role TEXT,
   createdAt TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY(userId) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -125,13 +128,76 @@ function ensureColumn(table: string, colName: string, colTypeWithDefault: string
 }
 
 // Align columns used by the app (legacy + current)
-ensureColumn("projects", "selectedTemplateIds", "TEXT"); // Step 0
-ensureColumn("projects", "blueprint", "TEXT"); // Step 1 canonical
-ensureColumn("projects", "graph", "TEXT"); // legacy writes (avoid crashes)
-ensureColumn("projects", "schemaJson", "TEXT"); // Step 2 schema
-ensureColumn("projects", "logicJson", "TEXT"); // Step 2 logic/flows
-ensureColumn("projects", "economics", "TEXT"); // Step 3 config
-ensureColumn("projects", "status", `TEXT DEFAULT 'draft'`); // project status
+ensureColumn("projects", "selectedTemplateIds", "TEXT");
+ensureColumn("projects", "blueprint", "TEXT");
+ensureColumn("projects", "graph", "TEXT");
+ensureColumn("projects", "schemaJson", "TEXT");
+ensureColumn("projects", "logicJson", "TEXT");
+ensureColumn("projects", "economics", "TEXT");
+ensureColumn("projects", "status", `TEXT DEFAULT 'draft'`);
+ensureColumn("projects", "userId", "TEXT");
+ensureColumn("projects", "legacyMode", "TEXT DEFAULT 'none'");
+// Migrate old passwordHash column → hashedPassword if it exists
+{
+  const info = sqlite.prepare(`PRAGMA table_info(users)`).all() as Array<{ name: string }>;
+  const hasPwdHash = info.some((c) => c.name === "passwordHash");
+  const hasHashedPwd = info.some((c) => c.name === "hashedPassword");
+  if (hasPwdHash && !hasHashedPwd) {
+    sqlite.exec(`ALTER TABLE users ADD COLUMN hashedPassword TEXT`);
+    sqlite.exec(`UPDATE users SET hashedPassword = passwordHash`);
+  } else if (!hasHashedPwd) {
+    sqlite.exec(`ALTER TABLE users ADD COLUMN hashedPassword TEXT`);
+  }
+}
+ensureColumn("users", "isTestAccount", `TEXT DEFAULT 'false'`);
+ensureColumn("profiles", "company", "TEXT");
+ensureColumn("profiles", "role", "TEXT");
+
+// New tables
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  userId TEXT NOT NULL,
+  plan TEXT NOT NULL DEFAULT 'free',
+  stripeCustomerId TEXT,
+  stripeSubscriptionId TEXT,
+  status TEXT NOT NULL DEFAULT 'inactive',
+  currentPeriodEnd TEXT,
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+  updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY(userId) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_userId ON subscriptions(userId);
+
+CREATE TABLE IF NOT EXISTS smartContracts (
+  id TEXT PRIMARY KEY,
+  projectId TEXT NOT NULL,
+  name TEXT NOT NULL,
+  contractType TEXT NOT NULL,
+  enabled TEXT NOT NULL DEFAULT 'true',
+  description TEXT,
+  whyItExists TEXT,
+  ifDisabled TEXT,
+  abi TEXT,
+  bytecode TEXT,
+  dependencies TEXT,
+  stepSources TEXT,
+  source TEXT DEFAULT 'module',
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+  updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY(projectId) REFERENCES projects(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_smartContracts_projectId ON smartContracts(projectId);
+
+CREATE TABLE IF NOT EXISTS userPlanSelections (
+  id TEXT PRIMARY KEY,
+  userId TEXT NOT NULL,
+  selectedPlan TEXT NOT NULL,
+  selectedAt TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY(userId) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_userPlanSelections_userId ON userPlanSelections(userId);
+`);
 
 // Backfill status for older rows
 sqlite.exec(`UPDATE projects SET status='draft' WHERE status IS NULL`);

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import StepGuidance from '@/components/studio/StepGuidance';
 import { useTheme, alpha, styled } from '@mui/material/styles';
 import {
   Box, Stack, Paper, Typography, TextField, Chip, Button,
@@ -149,10 +150,20 @@ const DEP_REASON: Record<string, string> = {
 };
 
 /* ---------------- Custom Node ---------------- */
-function ModuleNode({ data, selected }: { data: { moduleId: string; title: string; group?: string }; selected: boolean }) {
+type ModuleNodeData = {
+  moduleId: string;
+  title: string;
+  group?: string;
+  blurb?: string;
+  category?: string;
+  tags?: string[];
+  config?: Record<string, any>;
+};
+
+function ModuleNode({ data, selected }: { data: ModuleNodeData; selected: boolean }) {
   const theme = useTheme();
   const isLight = theme.palette.mode === 'light';
-  
+
   const accentColor = React.useMemo(() => {
     const colors = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6'];
     let hash = 0;
@@ -160,46 +171,103 @@ function ModuleNode({ data, selected }: { data: { moduleId: string; title: strin
     return colors[hash % colors.length];
   }, [data.moduleId]);
 
+  const tooltipContent = (
+    <Box sx={{ maxWidth: 280, p: 0.5 }}>
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+        <Box sx={{ width: 28, height: 28, borderRadius: 1.5, bgcolor: alpha(accentColor, 0.15), display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <BoltIcon sx={{ fontSize: 16, color: accentColor }} />
+        </Box>
+        <Box>
+          <Typography variant="subtitle2" fontWeight={800} sx={{ lineHeight: 1.2 }}>{data.title}</Typography>
+          {data.category && (
+            <Typography variant="caption" sx={{ color: accentColor, fontWeight: 700, fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+              {data.category}
+            </Typography>
+          )}
+        </Box>
+      </Stack>
+      {data.blurb && (
+        <Typography variant="body2" sx={{ lineHeight: 1.55, mb: 1, color: 'text.primary', fontSize: '0.8rem' }}>
+          {data.blurb}
+        </Typography>
+      )}
+      {data.tags && data.tags.length > 0 && (
+        <Box sx={{ mb: 1 }}>
+          <Typography variant="caption" fontWeight={800} sx={{ opacity: 0.5, letterSpacing: 0.5, display: 'block', mb: 0.5 }}>GENERATES</Typography>
+          <Stack direction="row" flexWrap="wrap" gap={0.5}>
+            {data.tags.slice(0, 5).map((t) => (
+              <Chip key={t} label={t} size="small"
+                sx={{ height: 17, fontSize: '0.58rem', fontWeight: 700, bgcolor: alpha(accentColor, 0.1), color: accentColor, border: 'none' }} />
+            ))}
+          </Stack>
+        </Box>
+      )}
+      <Box sx={{ mt: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Typography variant="caption" sx={{ opacity: 0.55, fontStyle: 'italic' }}>
+          Click the node to configure parameters
+        </Typography>
+      </Box>
+    </Box>
+  );
+
   return (
-    <Box sx={{ position: 'relative', group: 'node' }}>
+    <Box sx={{ position: 'relative' }}>
       <Handle type="target" position={Position.Left} style={{ width: 10, height: 10, left: -5, border: '2px solid white', background: accentColor }} />
-      <Paper
-        elevation={selected ? 12 : 2}
-        sx={{
-          minWidth: 260,
-          borderRadius: 3,
-          overflow: 'hidden',
-          border: '1px solid',
-          borderColor: selected ? accentColor : (isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'),
-          transition: 'all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)',
-          background: isLight ? 'rgba(255,255,255,0.95)' : 'rgba(24,24,27,0.95)',
-          backdropFilter: 'blur(10px)',
-          boxShadow: selected ? `0 12px 30px ${alpha(accentColor, 0.3)}` : '0 4px 6px rgba(0,0,0,0.04)',
-          transform: selected ? 'scale(1.02)' : 'scale(1)',
+      <Tooltip title={tooltipContent} placement="right" arrow enterDelay={400} enterNextDelay={200}
+        componentsProps={{
+          tooltip: {
+            sx: {
+              bgcolor: isLight ? 'rgba(255,255,255,0.97)' : 'rgba(20,20,24,0.97)',
+              color: 'text.primary',
+              border: '1px solid',
+              borderColor: 'divider',
+              backdropFilter: 'blur(12px)',
+              boxShadow: '0 8px 32px rgba(0,0,0,0.25)',
+              borderRadius: 2,
+              p: 1.5,
+            },
+          },
+          arrow: { sx: { color: isLight ? 'rgba(255,255,255,0.97)' : 'rgba(20,20,24,0.97)' } },
         }}
       >
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
-           <Box sx={{ 
-             width: 32, height: 32, borderRadius: 2, 
-             bgcolor: alpha(accentColor, 0.1), color: accentColor,
-             display: 'flex', alignItems: 'center', justifyContent: 'center'
-           }}>
+        <Paper
+          elevation={selected ? 12 : 2}
+          sx={{
+            minWidth: 260,
+            borderRadius: 3,
+            overflow: 'hidden',
+            border: '1px solid',
+            borderColor: selected ? accentColor : (isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'),
+            transition: 'all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)',
+            background: isLight ? 'rgba(255,255,255,0.95)' : 'rgba(24,24,27,0.95)',
+            backdropFilter: 'blur(10px)',
+            boxShadow: selected ? `0 12px 30px ${alpha(accentColor, 0.3)}` : '0 4px 6px rgba(0,0,0,0.04)',
+            transform: selected ? 'scale(1.02)' : 'scale(1)',
+          }}
+        >
+          <Stack direction="row" alignItems="center" spacing={1.5} sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{
+              width: 32, height: 32, borderRadius: 2,
+              bgcolor: alpha(accentColor, 0.1), color: accentColor,
+              display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
               <BoltIcon fontSize="small" />
-           </Box>
-           <Box>
-             <Typography variant="subtitle2" fontWeight={800} noWrap sx={{ fontSize: '0.9rem' }}>{data.title}</Typography>
-             <Typography variant="caption" sx={{ fontFamily: 'monospace', opacity: 0.5, fontSize: '0.7rem' }}>{data.moduleId}</Typography>
-           </Box>
-        </Stack>
-        {data.group && (
-          <Box sx={{ px: 2, py: 1, bgcolor: alpha(accentColor, 0.04) }}>
-            <Chip 
-              label={data.group} size="small" 
-              sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700, borderRadius: 1, bgcolor: alpha(accentColor, 0.1), color: accentColor }} 
-            />
-          </Box>
-        )}
-      </Paper>
+            </Box>
+            <Box sx={{ overflow: 'hidden' }}>
+              <Typography variant="subtitle2" fontWeight={800} noWrap sx={{ fontSize: '0.9rem' }}>{data.title}</Typography>
+              <Typography variant="caption" sx={{ fontFamily: 'monospace', opacity: 0.5, fontSize: '0.7rem' }}>{data.moduleId}</Typography>
+            </Box>
+          </Stack>
+          {data.group && (
+            <Box sx={{ px: 2, py: 1, bgcolor: alpha(accentColor, 0.04) }}>
+              <Chip
+                label={data.group} size="small"
+                sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700, borderRadius: 1, bgcolor: alpha(accentColor, 0.1), color: accentColor }}
+              />
+            </Box>
+          )}
+        </Paper>
+      </Tooltip>
       <Handle type="source" position={Position.Right} style={{ width: 10, height: 10, right: -5, border: '2px solid white', background: accentColor }} />
     </Box>
   );
@@ -236,42 +304,86 @@ function RelationEdge(props: EdgeProps<EdgeData>) {
 }
 const edgeTypes = { relation: RelationEdge };
 
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+
 /* ---- Config Form ---- */
+function FieldHelp({ description, example }: { description?: string; example?: string }) {
+  if (!description && !example) return null;
+  return (
+    <Tooltip
+      title={
+        <Box sx={{ maxWidth: 220 }}>
+          {description && <Typography variant="caption" sx={{ display: 'block', mb: example ? 0.5 : 0 }}>{description}</Typography>}
+          {example && <Typography variant="caption" sx={{ opacity: 0.7 }}>Example: {example}</Typography>}
+        </Box>
+      }
+      placement="top"
+      arrow
+    >
+      <InfoOutlinedIcon sx={{ fontSize: 14, opacity: 0.5, cursor: 'help', flexShrink: 0, '&:hover': { opacity: 1 } }} />
+    </Tooltip>
+  );
+}
+
 function SchemaForm({ schema, value, onChange }: { schema: any; value: Record<string, any>; onChange: (patch: Record<string, any>) => void; }) {
   const props = schema?.properties || {};
   const entries = Object.entries<any>(props);
-  if (!entries.length) return <Typography variant="caption" sx={{opacity:0.5, display:'block', textAlign:'center', py:2}}>No configuration needed</Typography>;
+  if (!entries.length) return (
+    <Box sx={{ textAlign: 'center', py: 2 }}>
+      <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }}>No configuration needed</Typography>
+      <Typography variant="caption" sx={{ opacity: 0.35, display: 'block', mt: 0.5 }}>This module works with its default settings.</Typography>
+    </Box>
+  );
 
   return (
     <Stack spacing={2}>
       {entries.map(([key, def]) => {
         const label = def.title || key;
+        const description = def.description;
+        const example = def.examples?.[0] ?? def.default;
         const v = value?.[key];
+
         if (def.enum) {
           return (
-            <FormControl key={key} fullWidth size="small">
-              <InputLabel>{label}</InputLabel>
-              <Select value={v ?? ''} label={label} onChange={(e) => onChange({ [key]: e.target.value })}>
-                {def.enum.map((opt: string) => <MenuItem key={opt} value={opt}>{opt}</MenuItem>)}
-              </Select>
-            </FormControl>
+            <Box key={key}>
+              <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.5 }}>
+                <Typography variant="caption" fontWeight={700} sx={{ opacity: 0.7 }}>{label}</Typography>
+                <FieldHelp description={description} example={String(example ?? '')} />
+              </Stack>
+              <FormControl fullWidth size="small">
+                <Select value={v ?? ''} displayEmpty onChange={(e) => onChange({ [key]: e.target.value })}>
+                  <MenuItem value="" disabled><em>Select {label}</em></MenuItem>
+                  {def.enum.map((opt: string) => <MenuItem key={opt} value={opt}>{opt}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Box>
           );
         }
         if (def.type === 'boolean') {
-           return (
-              <Stack key={key} direction="row" alignItems="center" justifyContent="space-between" sx={{ p: 1, borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
-                 <Typography variant="body2">{label}</Typography>
-                 <Button size="small" variant={v ? 'contained' : 'outlined'} onClick={() => onChange({ [key]: !v })}>{v ? 'ON' : 'OFF'}</Button>
+          return (
+            <Stack key={key} direction="row" alignItems="center" justifyContent="space-between" sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider' }}>
+              <Stack direction="row" alignItems="center" spacing={0.5}>
+                <Typography variant="body2">{label}</Typography>
+                <FieldHelp description={description} />
               </Stack>
-           )
+              <Button size="small" variant={v ? 'contained' : 'outlined'} onClick={() => onChange({ [key]: !v })}>{v ? 'ON' : 'OFF'}</Button>
+            </Stack>
+          );
         }
         return (
-          <TextField
-            key={key} fullWidth size="small" label={label}
-            type={def.type === 'integer' ? 'number' : 'text'}
-            value={v ?? ''}
-            onChange={(e) => onChange({ [key]: def.type === 'integer' ? Number(e.target.value) : e.target.value })}
-          />
+          <Box key={key}>
+            <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.5 }}>
+              <Typography variant="caption" fontWeight={700} sx={{ opacity: 0.7 }}>{label}</Typography>
+              <FieldHelp description={description} example={String(example ?? '')} />
+            </Stack>
+            <TextField
+              fullWidth size="small"
+              type={def.type === 'integer' ? 'number' : 'text'}
+              value={v ?? ''}
+              placeholder={def.default !== undefined ? `Default: ${def.default}` : undefined}
+              onChange={(e) => onChange({ [key]: def.type === 'integer' ? Number(e.target.value) : e.target.value })}
+            />
+          </Box>
         );
       })}
     </Stack>
@@ -295,13 +407,13 @@ const uniq = <T,>(arr: T[]) => Array.from(new Set(arr));
 
 function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => void; }) {
   const theme = useTheme();
-  const { projectType: ctxProjectType } = useStudio();
+  const { projectType: ctxProjectType, setStudioState } = useStudio();
   const projectType = (ctxProjectType || (typeof window !== 'undefined' ? (localStorage.getItem('cerulea.projectType') as ProjectType | null) : null) || 'dapp') as ProjectType;
 
   // Data
   const [library, setLibrary] = React.useState<Module[]>([]);
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node[]>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>[]>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<ModuleNodeData>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<EdgeData>([]);
   
   // Selection
   const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
@@ -350,6 +462,9 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
   React.useEffect(() => {
     if(nodes.length > 0) {
        localStorage.setItem('cerulea.step1.graph', JSON.stringify({ nodes, edges }));
+       // Keep StudioContext.selectedModules in sync so downstream steps (step6 deploy) can read them
+       const moduleIds = nodes.map(n => n.data?.moduleId).filter(Boolean) as string[];
+       setStudioState({ selectedModules: moduleIds });
     }
     const timer = setTimeout(persistBlueprintNow, 2000);
     return () => clearTimeout(timer);
@@ -423,9 +538,14 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
 
     const newNode: Node = {
       id, type: 'module',
-      // Fallback to center if project returns NaN (rare)
       position: center.x ? center : { x: 100, y: 100 },
-      data: { moduleId: mod.moduleId, title: mod.title },
+      data: {
+        moduleId: mod.moduleId,
+        title: mod.title,
+        blurb: blurbFromJson(mod),
+        category: mod.category,
+        tags: mod.tags,
+      },
     };
 
     setNodes(nds => [...nds, newNode]);
@@ -460,7 +580,7 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
     }, 200);
   }
 
-  const handleNext = async () => { await persistBlueprintNow(); if (goNext) goNext(); else window.location.href = '/studio/step-2'; };
+  const handleNext = async () => { await persistBlueprintNow(); if (goNext) goNext(); };
 
   // Filter Spotlight
   const filteredLib = React.useMemo(() => {
@@ -470,7 +590,19 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
 
   return (
     <Box sx={{ width: '100%', height: '100%', position: 'absolute', inset: 0, overflow: 'hidden', bgcolor: 'background.default' }}>
-      
+      <StepGuidance
+        stepKey="step1"
+        title="Blueprint Builder"
+        subtitle="STEP 2 OF 7"
+        description="Design the architecture of your application by placing and connecting modules on the canvas. Each module represents a feature or capability."
+        steps={[
+          { first: 'Add modules', next: 'Click "Add Extra Modules" or use the search (Ctrl+K) to find and place modules on the canvas.' },
+          { first: 'Connect modules', next: 'Drag from a module\'s right handle to another module to define how they interact.' },
+          { first: 'Configure each module', next: 'Click a module node to open the configuration panel on the right and set its parameters.' },
+        ]}
+        tip="Start with the core modules your use case requires. You can always add more later. Connected modules automatically share relevant data entities."
+      />
+
       {/* 1. Infinite Canvas */}
       <ReactFlow
         nodes={nodes} edges={edges}
@@ -491,12 +623,39 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
 
       {/* 2. Step Indicator (Top Center) */}
       <Box sx={{ position: 'absolute', top: 100, left: '50%', transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none' }}>
-         <StepPill>
-            <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1, lineHeight: 1 }}>STEP 2 OF 6</Typography>
-            <Divider orientation="vertical" flexItem sx={{ height: 14, my: 'auto', opacity: 0.5 }} />
-            <Typography variant="subtitle2" fontWeight={700}>Blueprint Builder</Typography>
-         </StepPill>
+        <StepPill>
+          <Typography variant="overline" fontWeight={800} color="primary" sx={{ letterSpacing: 1, lineHeight: 1 }}>STEP 2 OF 6</Typography>
+          <Divider orientation="vertical" flexItem sx={{ height: 14, my: 'auto', opacity: 0.5 }} />
+          <Typography variant="subtitle2" fontWeight={700}>Blueprint Builder</Typography>
+        </StepPill>
       </Box>
+
+      {/* Empty-state guidance banner */}
+      {nodes.length === 0 && (
+        <Box sx={{
+          position: 'absolute', top: '50%', left: '50%',
+          transform: 'translate(-50%, -50%)',
+          zIndex: 5, pointerEvents: 'none', textAlign: 'center',
+        }}>
+          <Box sx={{
+            p: 3, borderRadius: 3,
+            background: (t) => t.palette.mode === 'dark' ? 'rgba(20,20,24,0.7)' : 'rgba(255,255,255,0.7)',
+            backdropFilter: 'blur(12px)',
+            border: (t) => `1px dashed ${alpha(t.palette.primary.main, 0.3)}`,
+            maxWidth: 400,
+          }}>
+            <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>Build your application blueprint</Typography>
+            <Typography variant="body2" sx={{ opacity: 0.7, lineHeight: 1.6 }}>
+              Click <strong>"Add Extra Modules"</strong> below to choose the features
+              your app needs: like wallets, tokens, governance, or payments.
+              Each module becomes a building block on this canvas.
+            </Typography>
+            <Typography variant="caption" sx={{ display: 'block', mt: 1.5, opacity: 0.5 }}>
+              Drag modules to reposition them. Draw lines between modules to define how they interact.
+            </Typography>
+          </Box>
+        </Box>
+      )}
 
       {/* 3. Floating Dock (Bottom) */}
       <Box sx={{ position: 'absolute', bottom: 32, left: '50%', transform: 'translateX(-50%)', zIndex: 50 }}>
@@ -510,13 +669,13 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
 
            <Divider orientation="vertical" flexItem sx={{ height: 20, my: 'auto' }} />
 
-           <Button 
-             variant="contained" 
-             startIcon={<AddIcon />} 
+           <Button
+             variant="contained"
+             startIcon={<AddIcon />}
              onClick={() => setIsSpotlightOpen(true)}
              sx={{ borderRadius: 100, px: 3, py: 1, fontWeight: 700, boxShadow: '0 4px 12px rgba(99, 102, 241, 0.4)' }}
            >
-             Add Module
+             Add Extra Modules
            </Button>
 
            <Divider orientation="vertical" flexItem sx={{ height: 20, my: 'auto' }} />
@@ -609,7 +768,7 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
             <Stack spacing={2} sx={{ color: 'text.secondary' }}>
                <Box>
                   <Typography variant="subtitle2" fontWeight={700} color="text.primary">1. Module Library</Typography>
-                  <Typography variant="body2">Click <b>"Add Module"</b> to search the catalog. A module can be a smart contract, a backend service, or a UI feature.</Typography>
+                  <Typography variant="body2">Click <b>"Add Extra Modules"</b> to search the catalog. A module can be a smart contract, a backend service, or a UI feature.</Typography>
                </Box>
                <Divider />
                <Box>
@@ -646,23 +805,70 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
 
               <ScrollBox sx={{ flex: 1, p: 3 }}>
                  {selectedNode && selectedModule && (
-                    <Stack spacing={3}>
+                    <Stack spacing={2.5}>
+                       {/* Module header */}
                        <Box>
-                          <Typography variant="h6" fontWeight={800}>{selectedModule.title}</Typography>
-                          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{selectedModule.blurb}</Typography>
+                          <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ mb: 1 }}>
+                            <Box sx={{ width: 38, height: 38, borderRadius: 2, bgcolor: alpha(theme.palette.primary.main, 0.1), display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, mt: 0.25 }}>
+                              <BoltIcon sx={{ color: 'primary.main', fontSize: 20 }} />
+                            </Box>
+                            <Box>
+                              <Typography variant="h6" fontWeight={800} sx={{ lineHeight: 1.2 }}>{selectedModule.title}</Typography>
+                              {selectedModule.category && (
+                                <Typography variant="caption" fontWeight={700} color="primary.main" sx={{ textTransform: 'uppercase', letterSpacing: 0.4, fontSize: '0.65rem' }}>
+                                  {selectedModule.category}
+                                </Typography>
+                              )}
+                            </Box>
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.65 }}>
+                            {selectedModule.blurb || selectedModule.longDescription?.[0] || ''}
+                          </Typography>
+                          {selectedModule.tags && selectedModule.tags.length > 0 && (
+                            <Box sx={{ mt: 1.5 }}>
+                              <Typography variant="caption" fontWeight={700} color="text.disabled" sx={{ letterSpacing: 0.5, mb: 0.75, display: 'block' }}>
+                                WHAT THIS GENERATES
+                              </Typography>
+                              <Stack direction="row" flexWrap="wrap" gap={0.5}>
+                                {selectedModule.tags.slice(0, 6).map((t) => (
+                                  <Chip key={t} label={t} size="small"
+                                    sx={{ height: 20, fontSize: '0.62rem', fontWeight: 600,
+                                      bgcolor: alpha(theme.palette.primary.main, 0.08),
+                                      color: 'primary.main', border: 'none' }} />
+                                ))}
+                              </Stack>
+                            </Box>
+                          )}
                        </Box>
-                       
+
                        <Divider />
-                       
-                       <TextField 
-                          label="Logical Group" fullWidth size="small"
-                          value={selectedNode.data.group || ''}
-                          onChange={e => updateNodeData({ group: e.target.value })}
-                       />
 
                        <Box>
-                          <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block' }}>PARAMETERS</Typography>
-                          <SchemaForm 
+                         <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.75 }}>
+                           <Typography variant="caption" fontWeight={800} color="text.secondary" sx={{ letterSpacing: 0.5 }}>LOGICAL GROUP</Typography>
+                           <Tooltip title="Optional label to group related modules (e.g. 'Payments', 'Identity'). Shown as a badge on the node. Just for your own organisation." placement="top" arrow>
+                             <InfoOutlinedIcon sx={{ fontSize: 13, opacity: 0.5, cursor: 'help' }} />
+                           </Tooltip>
+                         </Stack>
+                         <TextField
+                            fullWidth size="small"
+                            placeholder="e.g. Payments, Identity, Governance"
+                            value={selectedNode.data.group || ''}
+                            onChange={e => updateNodeData({ group: e.target.value })}
+                         />
+                       </Box>
+
+                       <Box>
+                          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.5 }}>
+                            <Typography variant="caption" fontWeight={800} color="text.secondary" sx={{ letterSpacing: 0.5 }}>PARAMETERS</Typography>
+                            <Tooltip title="These settings customise this module's behavior in your deployment. All fields have sensible defaults — you only need to change values specific to your project." placement="top" arrow>
+                              <InfoOutlinedIcon sx={{ fontSize: 13, opacity: 0.5, cursor: 'help' }} />
+                            </Tooltip>
+                          </Stack>
+                          <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mb: 1.5 }}>
+                            Leave defaults or customise for your project.
+                          </Typography>
+                          <SchemaForm
                              schema={selectedModule.configSchema}
                              value={selectedNode.data.config || {}}
                              onChange={patch => updateNodeData({ config: { ...selectedNode.data.config || {}, ...patch } })}
@@ -682,13 +888,13 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
                                      <Box key={dep} sx={{p:1, border:'1px dashed', borderColor:'divider', borderRadius:1}}>
                                         <Typography variant="subtitle2" fontWeight={700}>{dep}</Typography>
                                         <Typography variant="caption" display="block" color="text.secondary" sx={{mb:1}}>{reason}</Typography>
-                                        <Button 
-                                          size="small" 
-                                          startIcon={<AutoFixHighIcon />} 
+                                        <Button
+                                          size="small"
+                                          startIcon={<AutoFixHighIcon />}
                                           onClick={() => addMissing(dep)}
                                           variant="outlined" color="info" fullWidth
                                         >
-                                           Add Module
+                                          Add to Canvas
                                         </Button>
                                      </Box>
                                   );
@@ -705,16 +911,30 @@ function Step1Inner({ goPrev, goNext }: { goPrev?: () => void; goNext?: () => vo
 
                  {selectedEdge && (
                     <Stack spacing={3}>
-                       <Typography variant="body2" color="text.secondary">How do these modules interact?</Typography>
-                       <FormControl fullWidth>
-                          <InputLabel>Type</InputLabel>
-                          <Select 
-                             label="Type" value={selectedEdge.data?.rel || 'custom'}
-                             onChange={e => setEdges(eds => eds.map(ed => ed.id === selectedEdgeId ? { ...ed, data: { ...ed.data, rel: e.target.value } } : ed))}
-                          >
-                             {Object.entries(EDGE_LABEL).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
-                          </Select>
-                       </FormControl>
+                       <Box>
+                         <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 0.5 }}>Connection Type</Typography>
+                         <Typography variant="body2" color="text.secondary">
+                           How does one module interact with the other? This defines the data or control flow between them.
+                         </Typography>
+                       </Box>
+                       <Box>
+                         <FormControl fullWidth>
+                           <InputLabel>Relationship</InputLabel>
+                           <Select
+                             label="Relationship"
+                             value={selectedEdge.data?.rel || 'custom'}
+                             onChange={e => setEdges(eds => eds.map(ed => ed.id === selectedEdgeId ? { ...ed, data: { ...ed.data, rel: e.target.value as EdgeRel } } : ed))}
+                           >
+                             <MenuItem value="reads"><strong>READS</strong>: reads data from</MenuItem>
+                             <MenuItem value="writes"><strong>WRITES</strong>: writes/saves data to</MenuItem>
+                             <MenuItem value="triggers"><strong>TRIGGERS</strong>: activates or starts</MenuItem>
+                             <MenuItem value="feeds"><strong>FEEDS</strong>: passes data to</MenuItem>
+                             <MenuItem value="calls"><strong>CALLS</strong>: invokes a function on</MenuItem>
+                             <MenuItem value="pays"><strong>PAYS</strong>: sends a payment to</MenuItem>
+                             <MenuItem value="custom"><strong>LINKS</strong>: general connection</MenuItem>
+                           </Select>
+                         </FormControl>
+                       </Box>
                        <Button color="error" variant="outlined" onClick={() => { setEdges(e => e.filter(x => x.id !== selectedEdgeId)); setSelectedEdgeId(null); }}>
                           Delete Connection
                        </Button>

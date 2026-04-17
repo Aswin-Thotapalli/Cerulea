@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { db } from "@/db/client";
 import { aiThreads } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -42,7 +42,7 @@ export async function POST(
   req: Request,
   { params }: { params: { id: string } }
 ) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

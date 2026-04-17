@@ -1,31 +1,48 @@
-// apps/frontend/src/app/api/projects/[id]/logic/route.ts
 import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/db/client';
+import { projects } from '@/db/schema';
+import { eq, and } from 'drizzle-orm';
+import { getSession } from '@/lib/auth';
 
-const g = globalThis as any;
-g.__CERULEA_STORE = g.__CERULEA_STORE || { logic: new Map<string, any>() };
+export const dynamic = 'force-dynamic';
 
-async function readLogic(projectId: string) {
-  const mem = g.__CERULEA_STORE.logic as Map<string, any>;
-  return mem.get(projectId) || { flows: [], track: 'dapp' };
+async function getOwnedProject(projectId: string, userId: string) {
+  const [row] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.id as any, projectId), eq(projects.userId as any, userId)))
+    .limit(1);
+  return row ?? null;
 }
 
-async function writeLogic(projectId: string, data: any) {
-  const mem = g.__CERULEA_STORE.logic as Map<string, any>;
-  mem.set(projectId, data);
-}
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  const session = await getSession();
+  if (!session?.user?.id) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const data = await readLogic(params.id);
-  return NextResponse.json(data);
+  const row = await getOwnedProject(params.id, session.user.id);
+  if (!row) return NextResponse.json({ ok: false, error: 'Not found' }, { status: 404 });
+
+  let logicData: any = (row as any).logicJson ?? null;
+  if (typeof logicData === 'string') {
+    try { logicData = JSON.parse(logicData); } catch { /* keep raw */ }
+  }
+  return NextResponse.json(logicData ?? { flows: [], track: 'dapp' });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+  const session = await getSession();
+  if (!session?.user?.id) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+
+  const row = await getOwnedProject(params.id, session.user.id);
+  if (!row) return NextResponse.json({ ok: false, error: 'Not found' }, { status: 404 });
+
   const body = await req.json();
   const clean = {
     flows: Array.isArray(body.flows) ? body.flows : [],
     track: body.track === 'blockchain' ? 'blockchain' : 'dapp',
   };
-  await writeLogic(params.id, clean);
+
+  await db.update(projects).set({ logicJson: JSON.stringify(clean) as any }).where(eq(projects.id as any, params.id));
   return NextResponse.json({ ok: true });
 }
 

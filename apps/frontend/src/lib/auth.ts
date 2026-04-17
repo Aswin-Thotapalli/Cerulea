@@ -1,25 +1,22 @@
 // apps/frontend/src/lib/auth.ts
-import NextAuth, { type NextAuthConfig } from "next-auth";
-import Credentials from "next-auth/providers/credentials";
+import type { NextAuthOptions } from "next-auth";
+import CredentialsProvider from "next-auth/providers/credentials";
+import { getServerSession } from "next-auth/next";
 import { db } from "@/db/client";
-import { users, sessions } from "@/db/schema";
+import { users, subscriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcrypt";
 
-const cookieDomain = process.env.AUTH_COOKIE_DOMAIN || undefined;
-
-export const authConfig: NextAuthConfig = {
+export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
 
-  // Nice URLs
   pages: {
     signIn: "/auth/login",
     signOut: "/auth/login",
     error: "/auth/login",
-    verifyRequest: "/auth/login",
   },
 
-  // Cross-subdomain cookie (prod). In dev you can omit AUTH_COOKIE_DOMAIN.
+  // Cross-subdomain cookie so studio.* and main domain share the session
   cookies: {
     sessionToken: {
       name: process.env.NODE_ENV === "production"
@@ -27,43 +24,94 @@ export const authConfig: NextAuthConfig = {
         : "next-auth.session-token",
       options: {
         httpOnly: true,
-        sameSite: "lax",
+        sameSite: "lax" as const,
         path: "/",
         secure: process.env.NODE_ENV === "production",
-        ...(cookieDomain ? { domain: cookieDomain } : {}),
+        ...(process.env.AUTH_COOKIE_DOMAIN
+          ? { domain: process.env.AUTH_COOKIE_DOMAIN }
+          : {}),
       },
     },
   },
 
   providers: [
-    // Email/password login
-    Credentials({
+    CredentialsProvider({
       name: "Email & Password",
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(creds) {
-        if (!creds?.email || !creds?.password) return null;
-        const [user] = await db.select().from(users).where(eq(users.email, creds.email.toLowerCase()));
+      async authorize(credentials) {
+        if (!credentials?.email || !credentials?.password) return null;
+
+        const [user] = await db
+          .select()
+          .from(users)
+          .where(eq(users.email, credentials.email.toLowerCase().trim()));
+
         if (!user?.hashedPassword) return null;
-        const ok = await bcrypt.compare(creds.password, user.hashedPassword);
-        if (!ok) return null;
-        return { id: user.id, email: user.email, name: user.name || null, image: user.image || null };
-      }
+
+        const valid = await bcrypt.compare(credentials.password, user.hashedPassword);
+        if (!valid) return null;
+
+        // Fetch subscription plan to embed in token
+        const [sub] = await db
+          .select({ plan: subscriptions.plan, status: subscriptions.status })
+          .from(subscriptions)
+          .where(eq(subscriptions.userId, user.id))
+          .limit(1);
+
+        const isTest = user.isTestAccount === "true";
+        const plan = isTest ? "pro" : (sub?.status === "active" ? sub.plan : "free");
+
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name ?? null,
+          image: null,
+          // custom fields — persisted in JWT via jwt callback
+          plan,
+          isTestAccount: isTest,
+        };
+      },
     }),
   ],
 
   callbacks: {
-    async jwt({ token, user }) {
-      if (user?.id) token.userId = user.id;
+    async jwt({ token, user, trigger }) {
+      if (user) {
+        token.userId = (user as any).id;
+        token.plan = (user as any).plan ?? "free";
+        token.isTestAccount = (user as any).isTestAccount ?? false;
+      }
+
+      // Re-fetch plan from DB when session is explicitly refreshed (after subscription checkout)
+      if (trigger === 'update' && token.userId) {
+        try {
+          const [sub] = await db
+            .select({ plan: subscriptions.plan, status: subscriptions.status })
+            .from(subscriptions)
+            .where(eq(subscriptions.userId, token.userId as string))
+            .limit(1);
+          const isTest = token.isTestAccount as boolean;
+          token.plan = isTest ? "pro" : (sub?.status === 'active' ? sub.plan : 'free');
+        } catch { /* non-fatal — keep existing plan */ }
+      }
+
       return token;
     },
     async session({ session, token }) {
-      if (token?.userId) (session as any).user.id = token.userId as string;
+      if (session.user) {
+        (session.user as any).id = token.userId as string;
+        (session.user as any).plan = token.plan as string;
+        (session.user as any).isTestAccount = token.isTestAccount as boolean;
+      }
       return session;
     },
   },
 };
 
-export const { handlers, auth, signIn, signOut } = NextAuth(authConfig);
+// Typed helper so we don't repeat authOptions everywhere
+export function getSession() {
+  return getServerSession(authOptions);
+}

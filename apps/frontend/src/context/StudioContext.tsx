@@ -59,6 +59,9 @@ export interface StudioState {
 
   // Step 1/2
   selectedModules: string[];
+
+  // Legacy sub-path (Private Blockchain track only)
+  legacyMode?: 'none' | 'connect' | 'port';
 }
 
 export interface StudioContextType extends StudioState {

@@ -2,129 +2,121 @@
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
-/**
- * Workspaces
- */
 export const workspaces = sqliteTable("workspaces", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
 });
 
-/**
- * Projects
- * - Keep JSON columns as TEXT; we store JSON.stringify(...) and parse on read.
- * - $type<unknown>() helps TS know these hold JSON.
- */
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey(),
-
   name: text("name").notNull(),
   slug: text("slug"),
   description: text("description"),
-
-  // 'dapp' | 'blockchain'
-  projectType: text("projectType").notNull(),
-
-  // FK (logical; enforced at DB init with pragma/trigger)
+  projectType: text("projectType").notNull(), // 'dapp' | 'blockchain'
   workspaceId: text("workspaceId"),
-
-  // Step 0
+  userId: text("userId"), // FK to users.id — per-user data isolation
   selectedTemplateIds: text("selectedTemplateIds").$type<unknown>(),
-
-  // Step 1 (canonical) + legacy graph (kept to avoid crashes if older code writes to it)
   blueprint: text("blueprint").$type<unknown>(),
-  graph: text("graph").$type<unknown>(),
-
-  // Step 2 (schema + logic)
+  graph: text("graph").$type<unknown>(), // legacy, kept to avoid FK crashes
   schemaJson: text("schemaJson").$type<unknown>(),
   logicJson: text("logicJson").$type<unknown>(),
-
-  // Step 3 (economics / payments config)
   economics: text("economics").$type<unknown>(),
-
-  // Project lifecycle status (draft|active|archived …)
+  legacyMode: text("legacyMode"), // 'none' | 'connect' | 'port'
   status: text("status").default("draft"),
-
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
   updatedAt: text("updatedAt").default(sql`datetime('now')`).notNull(),
 });
 
-/**
- * Users (for auth)
- */
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
-
-  email: text("email").notNull(), // unique enforced by DB init
-  passwordHash: text("passwordHash"), // nullable if you later support OAuth
+  email: text("email").notNull(), // unique enforced at DB init
+  hashedPassword: text("hashedPassword"), // nullable for future OAuth
   name: text("name"),
-
+  isTestAccount: text("isTestAccount").default("false"),
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
   updatedAt: text("updatedAt").default(sql`datetime('now')`).notNull(),
 });
 
-/**
- * Profiles (optional, used by register flow in your routes)
- */
 export const profiles = sqliteTable("profiles", {
   id: text("id").primaryKey(),
-  userId: text("userId").notNull(), // FK to users.id (created in DB init)
+  userId: text("userId").notNull(),
   displayName: text("displayName"),
   avatarUrl: text("avatarUrl"),
+  company: text("company"),
+  role: text("role"),
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
 });
 
-/**
- * Verification Tokens (forgot/reset password)
- */
 export const verificationTokens = sqliteTable("verificationTokens", {
   id: text("id").primaryKey(),
-  identifier: text("identifier").notNull(), // usually email
+  identifier: text("identifier").notNull(),
   token: text("token").notNull(),
-  expiresAt: text("expiresAt").notNull(), // ISO string
+  expiresAt: text("expiresAt").notNull(),
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
 });
 
-/**
- * Drafts (project drafts)
- */
 export const drafts = sqliteTable("drafts", {
   id: text("id").primaryKey(),
   projectId: text("projectId").notNull(),
-  data: text("data").$type<unknown>(), // JSON stored as text
+  data: text("data").$type<unknown>(),
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
   updatedAt: text("updatedAt").default(sql`datetime('now')`).notNull(),
 });
 
-/**
- * AI Threads
- */
 export const aiThreads = sqliteTable("aiThreads", {
   id: text("id").primaryKey(),
-
-  // optional links; keep flexible
   userId: text("userId"),
   projectId: text("projectId"),
   title: text("title"),
-
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
   updatedAt: text("updatedAt").default(sql`datetime('now')`).notNull(),
 });
 
-/**
- * AI Messages
- */
 export const aiMessages = sqliteTable("aiMessages", {
   id: text("id").primaryKey(),
   threadId: text("threadId").notNull(),
-
-  // "user" | "assistant" | "system"
-  role: text("role").notNull(),
+  role: text("role").notNull(), // "user" | "assistant" | "system"
   content: text("content").notNull(),
-
-  // optional JSON metadata (tokens, model, etc)
   meta: text("meta").$type<unknown>(),
-
   createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
+});
+
+// ─── New tables ───────────────────────────────────────────────────────────────
+
+export const subscriptions = sqliteTable("subscriptions", {
+  id: text("id").primaryKey(),
+  userId: text("userId").notNull(),
+  plan: text("plan").notNull().default("free"), // free|developer|pro|enterprise
+  stripeCustomerId: text("stripeCustomerId"),
+  stripeSubscriptionId: text("stripeSubscriptionId"),
+  status: text("status").notNull().default("inactive"), // active|inactive|trialing|canceled
+  currentPeriodEnd: text("currentPeriodEnd"),
+  createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
+  updatedAt: text("updatedAt").default(sql`datetime('now')`).notNull(),
+});
+
+export const smartContracts = sqliteTable("smartContracts", {
+  id: text("id").primaryKey(),
+  projectId: text("projectId").notNull(),
+  name: text("name").notNull(),
+  contractType: text("contractType").notNull(), // ERC20|ERC721|ERC1155|Governance|Staking|Vault|Bridge|Oracle|Custom
+  enabled: text("enabled").notNull().default("true"),
+  description: text("description"),
+  whyItExists: text("whyItExists"),
+  ifDisabled: text("ifDisabled"),
+  abi: text("abi").$type<unknown>(),
+  bytecode: text("bytecode"),
+  dependencies: text("dependencies").$type<unknown>(), // JSON: moduleId[]
+  stepSources: text("stepSources").$type<unknown>(), // JSON: which steps define this
+  source: text("source").default("module"), // 'module'|'economics'|'entity'
+  createdAt: text("createdAt").default(sql`datetime('now')`).notNull(),
+  updatedAt: text("updatedAt").default(sql`datetime('now')`).notNull(),
+});
+
+export const userPlanSelections = sqliteTable("userPlanSelections", {
+  id: text("id").primaryKey(),
+  userId: text("userId").notNull(),
+  selectedPlan: text("selectedPlan").notNull(), // developer|pro|enterprise
+  selectedAt: text("selectedAt").default(sql`datetime('now')`).notNull(),
 });

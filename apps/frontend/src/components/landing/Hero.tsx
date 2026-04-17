@@ -43,7 +43,7 @@ export default function Hero() {
             </Typography>
             <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 760 }}>
               Design models, flows, and policies visually. Simulate chain behavior instantly.
-              Deploy a real runtime in minutes—no infra grind.
+              Deploy a real runtime in minutes, no infra grind.
             </Typography>
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ pt: 1 }}>
@@ -53,7 +53,14 @@ export default function Hero() {
               <Button component={Link} href="/dashboard" variant="outlined" size="large">
                 View dashboard
               </Button>
-              <Button component={Link} href="/studio" variant="text" size="large">
+              <Button
+                variant="text"
+                size="large"
+                onClick={() => {
+                  const isLocal = window.location.hostname.includes('localhost');
+                  window.location.href = isLocal ? 'http://studio.localhost:3000' : 'https://studio.cerulea.app';
+                }}
+              >
                 Open Studio
               </Button>
             </Stack>

@@ -3,9 +3,9 @@
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { createContext, useState, useMemo, ReactNode, useContext } from 'react';
+import { SessionProvider } from 'next-auth/react';
 import { finalLightTheme, finalDarkTheme } from '@/theme/theme';
 
-// Create a context to provide the theme toggle function
 export const ThemeContext = createContext({
   toggleTheme: () => {},
 });
@@ -13,7 +13,7 @@ export const ThemeContext = createContext({
 export const useThemeToggle = () => useContext(ThemeContext);
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<'light' | 'dark'>('dark');
+  const [mode, setMode] = useState<'light' | 'dark'>('light');
 
   const themeToggle = useMemo(
     () => ({
@@ -27,13 +27,14 @@ export function Providers({ children }: { children: ReactNode }) {
   const theme = useMemo(() => (mode === 'light' ? finalLightTheme : finalDarkTheme), [mode]);
 
   return (
-    <ThemeContext.Provider value={themeToggle}>
-      <ThemeProvider theme={theme}>
-        {/* CssBaseline applies the background color from the theme and other resets */}
-        <CssBaseline />
-        {children}
-      </ThemeProvider>
-    </ThemeContext.Provider>
+    <SessionProvider refetchOnWindowFocus={false} refetchInterval={0}>
+      <ThemeContext.Provider value={themeToggle}>
+        <ThemeProvider theme={theme}>
+          <CssBaseline />
+          {children}
+        </ThemeProvider>
+      </ThemeContext.Provider>
+    </SessionProvider>
   );
 }
 

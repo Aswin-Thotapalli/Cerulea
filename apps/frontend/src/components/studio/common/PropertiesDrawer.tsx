@@ -143,13 +143,13 @@ function ensureEdgeDefaults(d?: EdgeData): EdgeData {
 
   merged.condition = { ...base.condition, ...(d?.condition || {}) };
 
-  merged.transition = { ...base.transition, ...(d?.transition || {}) };
+  merged.transition = { ...base.transition, ...(d?.transition || {}) } as typeof base.transition;
 
-  merged.retry = { ...base.retry, ...(d?.retry || {}) };
-  merged.retry.retryOn = Array.isArray(d?.retry?.retryOn) ? d!.retry!.retryOn : base.retry!.retryOn;
+  merged.retry = { ...base.retry, ...(d?.retry || {}) } as typeof base.retry;
+  merged.retry!.retryOn = Array.isArray(d?.retry?.retryOn) ? d!.retry!.retryOn : base.retry!.retryOn;
 
-  merged.dataFlow = { ...base.dataFlow, ...(d?.dataFlow || {}) };
-  merged.telemetry = { ...base.telemetry, ...(d?.telemetry || {}) };
+  merged.dataFlow = { ...base.dataFlow, ...(d?.dataFlow || {}) } as typeof base.dataFlow;
+  merged.telemetry = { ...base.telemetry, ...(d?.telemetry || {}) } as typeof base.telemetry;
 
   merged.timeoutMs = typeof d?.timeoutMs === "number" ? d!.timeoutMs : base.timeoutMs;
 

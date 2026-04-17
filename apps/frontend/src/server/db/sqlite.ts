@@ -1,12 +1,13 @@
 // server-only ensures this never bundles client-side
 import 'server-only';
 import Database from 'better-sqlite3';
+import type { Database as DatabaseInstance } from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
 
 declare global {
   // eslint-disable-next-line no-var
-  var __CER_DB__: Database | undefined;
+  var __CER_DB__: DatabaseInstance | undefined;
 }
 
 function ensureDir(p: string) {
@@ -14,7 +15,7 @@ function ensureDir(p: string) {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 }
 
-function runMigrations(db: Database) {
+function runMigrations(db: DatabaseInstance) {
   // Foreign keys on
   db.pragma('foreign_keys = ON');
   db.pragma('journal_mode = WAL');
@@ -79,7 +80,7 @@ function runMigrations(db: Database) {
   `).run();
 }
 
-export function getDb(): Database {
+export function getDb(): DatabaseInstance {
   if (globalThis.__CER_DB__) return globalThis.__CER_DB__;
   const dbPath =
     process.env.DB_FILE ||

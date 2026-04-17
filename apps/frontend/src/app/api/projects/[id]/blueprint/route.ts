@@ -1,32 +1,32 @@
-// apps/frontend/src/app/api/projects/[id]/blueprint/route.ts
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 import { NextResponse } from 'next/server';
 import { db } from '@/db/client';
 import { projects } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
+import { getSession } from '@/lib/auth';
 
+async function getOwnedProject(projectId: string, userId: string) {
+  const [row] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.id as any, projectId), eq(projects.userId as any, userId)))
+    .limit(1);
+  return row ?? null;
+}
 
-// GET /api/projects/:id/blueprint
-// Returns the saved blueprint (parsed if stored as TEXT)
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
-    const id = params.id;
-    const row =
-      (await db.select().from(projects).where(eq(projects.id as any, id)).limit(1))[0];
+    const session = await getSession();
+    if (!session?.user?.id) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    if (!row) {
-      return NextResponse.json({ ok: false, error: 'Project not found' }, { status: 404 });
-    }
+    const row = await getOwnedProject(params.id, session.user.id);
+    if (!row) return NextResponse.json({ ok: false, error: 'Not found' }, { status: 404 });
 
     let blueprint: any = (row as any).blueprint ?? null;
     if (typeof blueprint === 'string') {
-      try {
-        blueprint = JSON.parse(blueprint);
-      } catch {
-        // keep as string if not valid JSON
-      }
+      try { blueprint = JSON.parse(blueprint); } catch { /* keep raw */ }
     }
 
     return NextResponse.json({ ok: true, blueprint });
@@ -35,17 +35,16 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   }
 }
 
-// PATCH /api/projects/:id/blueprint
-// Upserts the blueprint JSON into projects.blueprint
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   try {
-    const id = params.id;
-    const body = await req.json(); // { modules:[], graph:{nodes,edges} } or any future shape
+    const session = await getSession();
+    if (!session?.user?.id) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    await db
-      .update(projects)
-      .set({ blueprint: JSON.stringify(body) as any })
-      .where(eq(projects.id as any, id));
+    const row = await getOwnedProject(params.id, session.user.id);
+    if (!row) return NextResponse.json({ ok: false, error: 'Not found' }, { status: 404 });
+
+    const body = await req.json();
+    await db.update(projects).set({ blueprint: JSON.stringify(body) as any }).where(eq(projects.id as any, params.id));
 
     return NextResponse.json({ ok: true });
   } catch (err: any) {

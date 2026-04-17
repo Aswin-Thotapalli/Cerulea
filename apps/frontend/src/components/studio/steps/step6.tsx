@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Box, Button, Divider, LinearProgress, Paper, Stack, Typography, 
-  Grid, Chip, Fade, IconButton, Tooltip, Alert, CircularProgress
+  Box, Button, Divider, LinearProgress, Paper, Stack, Typography,
+  Chip, Fade, IconButton, Tooltip, Alert, CircularProgress
 } from "@mui/material";
+import Grid from '@mui/material/GridLegacy';
 import { useTheme, styled, alpha } from "@mui/material/styles";
 import { useStudio } from "@/context/StudioContext";
 
@@ -415,11 +416,11 @@ export default function Step6({ goPrev }: { goPrev?: () => void }) {
 
   return (
     <>
-      <Box sx={{ width: '100%', height: 'calc(100vh - 60px)', position: 'fixed', inset: 0, top: 60, bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
-         
-         <Box sx={{ position: 'absolute', inset: 0, opacity: 0.3, zIndex: -1, 
-            backgroundImage: theme.palette.mode === 'light' ? 'radial-gradient(#ccc 1px, transparent 1px)' : 'radial-gradient(#333 1px, transparent 1px)', 
-            backgroundSize: '24px 24px' 
+      <Box sx={{ width: '100%', position: 'fixed', inset: 0, top: 64, bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
+
+         <Box sx={{ position: 'absolute', inset: 0, opacity: 0.3, zIndex: -1,
+            backgroundImage: theme.palette.mode === 'light' ? 'radial-gradient(#ccc 1px, transparent 1px)' : 'radial-gradient(#333 1px, transparent 1px)',
+            backgroundSize: '24px 24px'
          }} />
 
          <Box sx={{ position: 'absolute', top: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none' }}>
@@ -430,10 +431,10 @@ export default function Step6({ goPrev }: { goPrev?: () => void }) {
             </StepPill>
          </Box>
 
-         <Box sx={{ flex: 1, display: 'flex', overflow: 'hidden', pt: 12, px: 4, pb: 12 }}>
+         <Box sx={{ flex: 1, display: 'flex', overflow: 'hidden', pt: 10, px: 4, pb: 14 }}>
             <Grid container spacing={4} sx={{ height: '100%' }}>
                
-               <Grid item xs={12} md={4} sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 3 }}>
+               <Grid xs={12} md={4} sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <SummaryCard>
                      <Stack direction="row" alignItems="center" spacing={2} mb={2}>
                         <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'primary.main', color: 'white' }}>
@@ -441,10 +442,29 @@ export default function Step6({ goPrev }: { goPrev?: () => void }) {
                         </Box>
                         <Box>
                            <Typography variant="h6" fontWeight={900}>{appMetadata?.appName || "New Project"}</Typography>
-                           <Typography variant="caption" color="text.secondary">{projectType === 'blockchain' ? 'Layer 1 Network' : 'Full Stack dApp'}</Typography>
+                           <Typography variant="body2" fontWeight={600} color="text.primary" sx={{ opacity: 0.8 }}>{projectType === 'blockchain' ? 'Layer 1 Network' : 'Full Stack dApp'}</Typography>
                         </Box>
                      </Stack>
-                     
+
+                     {!deploying && (
+                        <Box sx={{ p: 2, borderRadius: 2, bgcolor: (t) => t.palette.mode === 'light' ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)', mb: 2, border: (t) => `1px solid ${t.palette.divider}` }}>
+                           <Typography variant="body2" fontWeight={700} sx={{ mb: 0.75 }}>What happens when you deploy</Typography>
+                           <Stack spacing={0.5}>
+                             {[
+                               'Cerulea validates your configuration and checks for conflicts',
+                               'Smart contracts are compiled and generated from your modules',
+                               'Infrastructure is provisioned in your selected region',
+                               'Your app goes live with an RPC endpoint and dashboard URL',
+                             ].map((line, i) => (
+                               <Stack key={i} direction="row" spacing={1} alignItems="flex-start">
+                                 <Typography variant="caption" fontWeight={800} color="primary.main" sx={{ mt: 0.1, flexShrink: 0 }}>{i + 1}.</Typography>
+                                 <Typography variant="body2" color="text.primary" sx={{ lineHeight: 1.5 }}>{line}</Typography>
+                               </Stack>
+                             ))}
+                           </Stack>
+                        </Box>
+                     )}
+
                      {deploying && (
                         <Alert severity="info" variant="outlined" sx={{ mt: 2, bgcolor: alpha(theme.palette.info.main, 0.1) }}>
                            <Typography variant="caption" fontWeight={700}>
@@ -477,7 +497,7 @@ export default function Step6({ goPrev }: { goPrev?: () => void }) {
                   </Box>
                </Grid>
 
-               <Grid item xs={12} md={8} sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 2 }}>
+               <Grid xs={12} md={8} sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <Box display="grid" gridTemplateColumns="repeat(4, 1fr)" gap={2}>
                      <MetricCard>
                         <Stack direction="row" alignItems="center" gap={1} color="text.secondary">

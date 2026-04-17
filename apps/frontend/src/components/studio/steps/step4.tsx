@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from "react";
+import StepGuidance from '@/components/studio/StepGuidance';
 import {
   Box, Button, Divider, IconButton, Stack, Typography, Paper, TextField, 
   Switch, FormControlLabel, Chip, Fade, InputAdornment, 
@@ -679,15 +680,27 @@ export default function Step4({ goPrev, goNext, projectId }: { goPrev?: () => vo
 
   const handleSave = async () => {
     if (resolvedId) await apiPatchIntegrations(resolvedId, configs);
-    if (goNext) goNext(); else router.push('/studio/step6');
+    if (goNext) goNext();
   };
 
   return (
-    <Box sx={{ width: '100%', height: 'calc(100vh - 60px)', position: 'fixed', inset: 0, top: 60, bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
-       
-       <Box sx={{ position: 'absolute', inset: 0, opacity: 0.3, zIndex: -1, 
-          backgroundImage: theme.palette.mode === 'light' ? 'radial-gradient(#ccc 1px, transparent 1px)' : 'radial-gradient(#333 1px, transparent 1px)', 
-          backgroundSize: '24px 24px' 
+    <Box sx={{ width: '100%', position: 'fixed', inset: 0, top: 64, bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
+      <StepGuidance
+        stepKey="step4"
+        title="Integrations"
+        subtitle="STEP 5 OF 7"
+        description="Connect your application to external services: payment processors, KYC providers, storage, oracles, and more. Each integration adds a pre-built connector to your deployment."
+        steps={[
+          { first: 'Review available integrations', next: 'Browse the list of supported services like Stripe, Sumsub KYC, Chainlink Oracle, and IPFS.' },
+          { first: 'Enable integrations you need', next: 'Toggle on each service and paste the required API keys or credentials.' },
+          { first: 'Configure webhooks', next: 'Set a webhook endpoint URL if you need to receive real-time events from the integration.' },
+        ]}
+        tip="Only enable integrations your app actually uses. Each enabled integration adds to your deployment footprint and monthly costs."
+      />
+
+       <Box sx={{ position: 'absolute', inset: 0, opacity: 0.3, zIndex: -1,
+          backgroundImage: theme.palette.mode === 'light' ? 'radial-gradient(#ccc 1px, transparent 1px)' : 'radial-gradient(#333 1px, transparent 1px)',
+          backgroundSize: '24px 24px'
        }} />
 
        <Box sx={{ position: 'absolute', top: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none' }}>
@@ -702,7 +715,14 @@ export default function Step4({ goPrev, goNext, projectId }: { goPrev?: () => vo
           
           {/* 1. Category Rail */}
           <CategoryRail>
-             <Stack spacing={0.5} sx={{ p: 2 }}>
+             <Box sx={{ px: 3, pb: 2 }}>
+               <Typography variant="overline" fontWeight={800} color="text.disabled" fontSize="0.6rem">STEP 5 OF 6</Typography>
+               <Typography variant="subtitle1" fontWeight={800}>Integrations</Typography>
+               <Typography variant="caption" color="text.secondary">
+                 Connect your app to third-party services. Toggle each integration on and add your API keys. Credentials are stored encrypted and never shared.
+               </Typography>
+             </Box>
+             <Stack spacing={0.5} sx={{ px: 2 }}>
                 {(["Payments", "Auth", "Communication", "Storage", "Data", "Analytics", "Webhooks"] as IntegrationCategory[]).map(cat => (
                    <CategoryItem key={cat} active={activeCat === cat} onClick={() => { setActiveCat(cat); const first = CATALOG.find(c => c.category === cat); if (first) setSelectedId(first.id); }}>
                       {getIcon(cat)}

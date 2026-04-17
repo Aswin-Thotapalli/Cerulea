@@ -25,7 +25,7 @@ export default function StepperNav({
   };
 
   const handleNext = async () => {
-    await saveToBackend(studio);
+    await saveToBackend(studio, { step: 'nav' });
     if (onNext) await onNext();
     if (next) router.push(next);
   };

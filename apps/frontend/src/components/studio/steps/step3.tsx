@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from "react";
+import StepGuidance from '@/components/studio/StepGuidance';
 import {
-  Box, Button, Divider, IconButton, Stack, Typography, TextField, 
+  Box, Button, Divider, IconButton, Stack, Typography, TextField,
   Select, MenuItem, Chip, Checkbox, FormControlLabel, Switch, Paper, 
-  Tooltip, Fade, Grid, FormControl, InputLabel, Slider, Autocomplete,
+  Tooltip, Fade,  FormControl, InputLabel, Slider, Autocomplete,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Dialog, DialogTitle, DialogContent
 } from "@mui/material";
+import Grid from '@mui/material/GridLegacy';
 import { useTheme, styled, alpha } from "@mui/material/styles";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -183,8 +185,9 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
     splits: [{ label: 'Treasury', address: '', pct: 90 }, { label: 'Dev Fund', address: '', pct: 10 }]
   });
   const [dappPayments, setDappPayments] = useState({
+    fiatEnabled: true, cryptoEnabled: true,
     fiatProvider: 'Stripe', cryptoTokens: ['USDC', 'ETH'],
-    treasury: '', settlementTime: 'T+2', 
+    treasury: '', settlementTime: 'T+2',
     checkoutTheme: 'dark', successUrl: '', cancelUrl: ''
   });
   const [dappCompliance, setDappCompliance] = useState({
@@ -261,7 +264,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
   }, [tabs, activeTab]);
 
   const handleSave = () => {
-     if (goNext) goNext(); else router.push('/studio/step4');
+     if (goNext) goNext();
   };
 
   /* --- HELP CONTENT --- */
@@ -301,7 +304,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>1. Core Pricing Strategy</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <FormControl fullWidth>
                    <InputLabel>Billing Model</InputLabel>
                    <Select value={dappRevenue.billingModel} label="Billing Model" onChange={e => setDappRevenue(p => ({...p, billingModel: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -312,7 +315,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <FormControl fullWidth>
                    <InputLabel>Base Currency</InputLabel>
                    <Select value={dappRevenue.currency} label="Base Currency" onChange={e => setDappRevenue(p => ({...p, currency: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -323,7 +326,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Trial Period (Days)" type="number" fullWidth value={dappRevenue.trialDays} onChange={e => setDappRevenue(p => ({...p, trialDays: safeNum(e.target.value)}))} />
              </Grid>
           </Grid>
@@ -333,13 +336,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>2. Usage & Metering</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Metered Rate (per unit)" type="number" fullWidth value={dappRevenue.meteredRate} onChange={e => setDappRevenue(p => ({...p, meteredRate: safeNum(e.target.value)}))} disabled={dappRevenue.billingModel === 'subscription'} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Unit Name" placeholder="e.g. Requests, GB" fullWidth value={dappRevenue.meteredUnit} onChange={e => setDappRevenue(p => ({...p, meteredUnit: e.target.value}))} disabled={dappRevenue.billingModel === 'subscription'} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Monthly Cap (0 = Unlimited)" type="number" fullWidth value={dappRevenue.meteredCap} onChange={e => setDappRevenue(p => ({...p, meteredCap: safeNum(e.target.value)}))} />
              </Grid>
           </Grid>
@@ -353,7 +356,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
           </Stack>
           <Grid container spacing={3}>
              {dappRevenue.tiers.map((t, i) => (
-                <Grid item xs={12} md={4} key={i}>
+                <Grid xs={12} md={4} key={i}>
                    <Paper variant="outlined" sx={{ p: 3, borderRadius: 4, position: 'relative' }}>
                       <IconButton size="small" sx={{ position: 'absolute', top: 5, right: 5 }} onClick={() => setDappRevenue(p => ({...p, tiers: p.tiers.filter((_, idx) => idx !== i)}))}><CloseIcon fontSize="small" /></IconButton>
                       <TextField variant="standard" fullWidth value={t.name} onChange={e => { const n = [...dappRevenue.tiers]; n[i].name = e.target.value; setDappRevenue(p => ({...p, tiers: n}))}} InputProps={{ disableUnderline: true, style: { fontSize: '1.2rem', fontWeight: 800 } }} />
@@ -385,13 +388,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                 <Typography variant="h6" fontWeight={800}>1. ERC-20 Identity & Supply</Typography>
              </Stack>
              <Grid container spacing={3}>
-                <Grid item xs={12} md={4}>
+                <Grid xs={12} md={4}>
                    <TextField label="Token Name" fullWidth value={dappAssets.erc20.name} onChange={e => setDappAssets(p => ({...p, erc20: {...p.erc20, name: e.target.value}}))} />
                 </Grid>
-                <Grid item xs={12} md={4}>
+                <Grid xs={12} md={4}>
                    <TextField label="Symbol" fullWidth value={dappAssets.erc20.symbol} onChange={e => setDappAssets(p => ({...p, erc20: {...p.erc20, symbol: e.target.value}}))} />
                 </Grid>
-                <Grid item xs={12} md={4}>
+                <Grid xs={12} md={4}>
                    <TextField label="Max Supply" type="number" fullWidth value={dappAssets.erc20.supply} onChange={e => setDappAssets(p => ({...p, erc20: {...p.erc20, supply: safeNum(e.target.value)}}))} />
                 </Grid>
              </Grid>
@@ -418,17 +421,17 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                 <Typography variant="h6" fontWeight={800}>3. NFT Collection Settings</Typography>
              </Stack>
              <Grid container spacing={3}>
-                <Grid item xs={12} md={6}>
+                <Grid xs={12} md={6}>
                    <TextField label="Collection Name" fullWidth value={dappAssets.nft.name} onChange={e => setDappAssets(p => ({...p, nft: {...p.nft, name: e.target.value}}))} />
                 </Grid>
-                <Grid item xs={12} md={3}>
+                <Grid xs={12} md={3}>
                    <TextField label="Symbol" fullWidth value={dappAssets.nft.symbol} onChange={e => setDappAssets(p => ({...p, nft: {...p.nft, symbol: e.target.value}}))} />
                 </Grid>
-                <Grid item xs={12} md={3}>
+                <Grid xs={12} md={3}>
                    <TextField label="Mint Price (ETH)" type="number" fullWidth value={dappAssets.nft.price} onChange={e => setDappAssets(p => ({...p, nft: {...p.nft, price: safeNum(e.target.value)}}))} />
                 </Grid>
                 
-                <Grid item xs={12} md={6}>
+                <Grid xs={12} md={6}>
                    <FormControl fullWidth>
                       <InputLabel>Metadata Storage</InputLabel>
                       <Select value={dappAssets.nft.metadataStorage} label="Metadata Storage" onChange={e => setDappAssets(p => ({...p, nft: {...p.nft, metadataStorage: e.target.value}}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -438,7 +441,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                       </Select>
                    </FormControl>
                 </Grid>
-                <Grid item xs={12} md={6}>
+                <Grid xs={12} md={6}>
                    <FormControl fullWidth>
                       <InputLabel>Royalty Enforcement</InputLabel>
                       <Select value={dappAssets.nft.royaltyEnforcement} label="Royalty Enforcement" onChange={e => setDappAssets(p => ({...p, nft: {...p.nft, royaltyEnforcement: e.target.value}}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -448,7 +451,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                       </Select>
                    </FormControl>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid xs={12}>
                    <Stack direction="row" spacing={3}>
                       <FormControlLabel control={<Switch checked={dappAssets.nft.soulbound} onChange={e => setDappAssets(p => ({...p, nft: {...p.nft, soulbound: e.target.checked}}))} />} label="Soulbound (Non-Transferable)" />
                       <FormControlLabel control={<Switch checked={dappAssets.nft.reveal} onChange={e => setDappAssets(p => ({...p, nft: {...p.nft, reveal: e.target.checked}}))} />} label="Delayed Reveal" />
@@ -471,10 +474,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>1. Platform Fees</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Platform Fee %" type="number" fullWidth value={dappFees.platformFee} onChange={e => setDappFees(p => ({...p, platformFee: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Referral Reward %" type="number" fullWidth value={dappFees.referralFee} onChange={e => setDappFees(p => ({...p, referralFee: safeNum(e.target.value)}))} />
              </Grid>
           </Grid>
@@ -484,10 +487,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>2. Payout Logic</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Min Payout Amount ($)" type="number" fullWidth value={dappFees.minPayout} onChange={e => setDappFees(p => ({...p, minPayout: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <FormControl fullWidth>
                    <InputLabel>Schedule</InputLabel>
                    <Select value={dappFees.payoutSchedule} label="Schedule" onChange={e => setDappFees(p => ({...p, payoutSchedule: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -497,7 +500,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <FormControl fullWidth>
                    <InputLabel>Chargeback Mode</InputLabel>
                    <Select value={dappFees.chargebackMode} label="Chargeback Mode" onChange={e => setDappFees(p => ({...p, chargebackMode: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -554,7 +557,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
              <Switch checked={dappPayments.fiatEnabled} onChange={e => setDappPayments(p => ({...p, fiatEnabled: e.target.checked}))} />
           </Stack>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <FormControl fullWidth disabled={!dappPayments.fiatEnabled}>
                    <InputLabel>Provider</InputLabel>
                    <Select value={dappPayments.fiatProvider} label="Provider" onChange={e => setDappPayments(p => ({...p, fiatProvider: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -564,7 +567,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Settlement Time" fullWidth value={dappPayments.settlementTime} onChange={e => setDappPayments(p => ({...p, settlementTime: e.target.value}))} disabled={!dappPayments.fiatEnabled} />
              </Grid>
           </Grid>
@@ -577,10 +580,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
              <Switch checked={dappPayments.cryptoEnabled} onChange={e => setDappPayments(p => ({...p, cryptoEnabled: e.target.checked}))} />
           </Stack>
           <Grid container spacing={3}>
-             <Grid item xs={12}>
+             <Grid xs={12}>
                 <TextField label="Treasury Wallet Address" fullWidth value={dappPayments.treasury} onChange={e => setDappPayments(p => ({...p, treasury: e.target.value}))} disabled={!dappPayments.cryptoEnabled} />
              </Grid>
-             <Grid item xs={12}>
+             <Grid xs={12}>
                 <Autocomplete multiple options={['USDC','ETH','USDT','DAI']} freeSolo value={dappPayments.cryptoTokens} onChange={(_, v) => setDappPayments(p => ({...p, cryptoTokens: v}))} renderInput={(p) => <TextField {...p} label="Accepted Tokens" />} disabled={!dappPayments.cryptoEnabled} />
              </Grid>
           </Grid>
@@ -590,7 +593,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>3. Checkout UX</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <FormControl fullWidth>
                    <InputLabel>Theme</InputLabel>
                    <Select value={dappPayments.checkoutTheme} label="Theme" onChange={e => setDappPayments(p => ({...p, checkoutTheme: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -600,10 +603,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Success URL" fullWidth value={dappPayments.successUrl} onChange={e => setDappPayments(p => ({...p, successUrl: e.target.value}))} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Cancel URL" fullWidth value={dappPayments.cancelUrl} onChange={e => setDappPayments(p => ({...p, cancelUrl: e.target.value}))} />
              </Grid>
           </Grid>
@@ -622,7 +625,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>1. Identity Verification</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <FormControl fullWidth>
                    <InputLabel>KYC Provider</InputLabel>
                    <Select value={dappCompliance.kycProvider} label="KYC Provider" onChange={e => setDappCompliance(p => ({...p, kycProvider: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -632,7 +635,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <FormControl fullWidth>
                    <InputLabel>Verification Level</InputLabel>
                    <Select value={dappCompliance.kycLevel} label="Verification Level" onChange={e => setDappCompliance(p => ({...p, kycLevel: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -642,7 +645,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12}>
+             <Grid xs={12}>
                 <TextField label="Provider API Key" type="password" fullWidth value={dappCompliance.apiKey} onChange={e => setDappCompliance(p => ({...p, apiKey: e.target.value}))} />
              </Grid>
           </Grid>
@@ -652,7 +655,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>2. Geographic Restrictions</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12}>
+             <Grid xs={12}>
                 <Autocomplete
                    multiple
                    options={COUNTRIES}
@@ -662,7 +665,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    renderInput={(params) => <TextField {...params} label="Geo-Blocked Regions" placeholder="Select countries" />}
                 />
              </Grid>
-             <Grid item xs={12}>
+             <Grid xs={12}>
                 <FormControlLabel control={<Switch checked={dappCompliance.gdprCompliant} onChange={e => setDappCompliance(p => ({...p, gdprCompliant: e.target.checked}))} />} label="Enforce GDPR Consent Flow" />
              </Grid>
           </Grid>
@@ -672,10 +675,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>3. Legal Links</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Terms of Service URL" fullWidth value={dappCompliance.termsUrl} onChange={e => setDappCompliance(p => ({...p, termsUrl: e.target.value}))} />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Privacy Policy URL" fullWidth value={dappCompliance.privacyUrl} onChange={e => setDappCompliance(p => ({...p, privacyUrl: e.target.value}))} />
              </Grid>
           </Grid>
@@ -740,13 +743,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
          <SectionCard>
             <Typography variant="h6" fontWeight={800} mb={3}>3. Vesting & Inflation</Typography>
             <Grid container spacing={3}>
-               <Grid item xs={12} md={6}>
+               <Grid xs={12} md={6}>
                   <TextField label="Cliff Period (Months)" type="number" fullWidth value={chainToken.vestingCliff} onChange={e => setChainToken(p => ({...p, vestingCliff: safeNum(e.target.value)}))} />
                </Grid>
-               <Grid item xs={12} md={6}>
+               <Grid xs={12} md={6}>
                   <TextField label="Vesting Duration (Months)" type="number" fullWidth value={chainToken.vestingDuration} onChange={e => setChainToken(p => ({...p, vestingDuration: safeNum(e.target.value)}))} />
                </Grid>
-               <Grid item xs={12}>
+               <Grid xs={12}>
                   <TextField label="Annual Inflation %" type="number" fullWidth value={chainToken.inflation} onChange={e => setChainToken(p => ({...p, inflation: safeNum(e.target.value)}))} helperText="New tokens minted annually for staking rewards" />
                </Grid>
             </Grid>
@@ -766,13 +769,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>1. Gas Model</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Base Fee (Gwei)" type="number" fullWidth value={chainFees.baseFee} onChange={e => setChainFees(p => ({...p, baseFee: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <FormControlLabel control={<Switch checked={chainFees.dynamic} onChange={e => setChainFees(p => ({...p, dynamic: e.target.checked}))} />} label="Dynamic EIP-1559" />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <FormControlLabel control={<Switch checked={chainFees.priorityTip} onChange={e => setChainFees(p => ({...p, priorityTip: e.target.checked}))} />} label="Enable Priority Tips" />
              </Grid>
           </Grid>
@@ -782,13 +785,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>2. Block Economics</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Block Gas Limit" type="number" fullWidth value={chainFees.blockGasLimit} onChange={e => setChainFees(p => ({...p, blockGasLimit: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Elasticity Multiplier" type="number" fullWidth value={chainFees.elasticity} onChange={e => setChainFees(p => ({...p, elasticity: safeNum(e.target.value)}))} helperText="Max gas price spike" />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Target Fullness %" type="number" fullWidth value={chainFees.targetBlockFullness} onChange={e => setChainFees(p => ({...p, targetBlockFullness: safeNum(e.target.value)}))} />
              </Grid>
           </Grid>
@@ -798,10 +801,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>3. Fee Distribution</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Burn % (Deflationary)" type="number" fullWidth value={chainFees.burnPct} onChange={e => setChainFees(p => ({...p, burnPct: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <FormControl fullWidth>
                    <InputLabel>Remainder Recipient</InputLabel>
                    <Select value={chainFees.feeRecipient} label="Remainder Recipient" onChange={e => setChainFees(p => ({...p, feeRecipient: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -826,10 +829,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>1. Validator Requirements</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Min Self-Stake" type="number" fullWidth value={chainStaking.minStake} onChange={e => setChainStaking(p => ({...p, minStake: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Max Validator Count" type="number" fullWidth value={chainStaking.maxValidators} onChange={e => setChainStaking(p => ({...p, maxValidators: safeNum(e.target.value)}))} />
              </Grid>
           </Grid>
@@ -839,13 +842,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>2. Delegation Rules</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <FormControlLabel control={<Switch checked={chainStaking.delegationEnabled} onChange={e => setChainStaking(p => ({...p, delegationEnabled: e.target.checked}))} />} label="Delegation Enabled" />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Min Delegation" type="number" fullWidth value={chainStaking.minDelegation} onChange={e => setChainStaking(p => ({...p, minDelegation: safeNum(e.target.value)}))} disabled={!chainStaking.delegationEnabled} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Unbonding Period (Days)" type="number" fullWidth value={chainStaking.unbondTime} onChange={e => setChainStaking(p => ({...p, unbondTime: safeNum(e.target.value)}))} disabled={!chainStaking.delegationEnabled} />
              </Grid>
           </Grid>
@@ -855,13 +858,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>3. Slashing & Penalties</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Double Sign Slash %" type="number" fullWidth value={chainStaking.doubleSignSlash} onChange={e => setChainStaking(p => ({...p, doubleSignSlash: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Downtime Slash %" type="number" fullWidth value={chainStaking.downtimeSlash} onChange={e => setChainStaking(p => ({...p, downtimeSlash: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Jail Time (Hours)" type="number" fullWidth value={chainStaking.jailTime} onChange={e => setChainStaking(p => ({...p, jailTime: safeNum(e.target.value)}))} helperText="Ban duration" />
              </Grid>
           </Grid>
@@ -880,7 +883,7 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>1. Voting Config</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <FormControl fullWidth>
                    <InputLabel>Voting Model</InputLabel>
                    <Select value={chainGov.model} label="Voting Model" onChange={e => setChainGov(p => ({...p, model: e.target.value}))} MenuProps={OPAQUE_MENU_PROPS as any}>
@@ -890,13 +893,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
                    </Select>
                 </FormControl>
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Quorum Required %" type="number" fullWidth value={chainGov.quorum} onChange={e => setChainGov(p => ({...p, quorum: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Pass Threshold %" type="number" fullWidth value={chainGov.passThreshold} onChange={e => setChainGov(p => ({...p, passThreshold: safeNum(e.target.value)}))} />
              </Grid>
-             <Grid item xs={12} md={6}>
+             <Grid xs={12} md={6}>
                 <TextField label="Voting Period (Days)" type="number" fullWidth value={chainGov.votingPeriod} onChange={e => setChainGov(p => ({...p, votingPeriod: safeNum(e.target.value)}))} />
              </Grid>
           </Grid>
@@ -906,13 +909,13 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>2. Proposal Safety</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Proposal Threshold (Tokens)" type="number" fullWidth value={chainGov.proposalThreshold} onChange={e => setChainGov(p => ({...p, proposalThreshold: safeNum(e.target.value)}))} helperText="Min tokens to propose" />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Timelock Delay (Hours)" type="number" fullWidth value={chainGov.timelockDelay} onChange={e => setChainGov(p => ({...p, timelockDelay: safeNum(e.target.value)}))} helperText="Execution delay" />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <TextField label="Cancel Threshold (Tokens)" type="number" fullWidth value={chainGov.cancelThreshold} onChange={e => setChainGov(p => ({...p, cancelThreshold: safeNum(e.target.value)}))} helperText="Tokens needed to force cancel" />
              </Grid>
           </Grid>
@@ -922,10 +925,10 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <SectionCard>
           <Typography variant="h6" fontWeight={800} mb={3}>3. Emergency Controls</Typography>
           <Grid container spacing={3}>
-             <Grid item xs={12} md={8}>
+             <Grid xs={12} md={8}>
                 <TextField label="Emergency DAO Address" fullWidth value={chainGov.emergencyDao} onChange={e => setChainGov(p => ({...p, emergencyDao: e.target.value}))} placeholder="0x..." helperText="Can pause chain in exploits" />
              </Grid>
-             <Grid item xs={12} md={4}>
+             <Grid xs={12} md={4}>
                 <FormControlLabel control={<Switch checked={chainGov.vetoEnabled} onChange={e => setChainGov(p => ({...p, vetoEnabled: e.target.checked}))} />} label="Enable Security Council Veto" />
              </Grid>
           </Grid>
@@ -934,12 +937,24 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
   );
 
   return (
-    <Box sx={{ width: '100%', height: 'calc(100vh - 60px)', position: 'fixed', inset: 0, top: 60, bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
-       
+    <Box sx={{ width: '100%', position: 'fixed', inset: 0, top: 64, bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
+      <StepGuidance
+        stepKey="step3"
+        title="Token Economics"
+        subtitle="STEP 4 OF 7"
+        description="Configure the economic model for your application: token supply, staking rules, governance parameters, and fee structures. These settings define how value flows through your system."
+        steps={[
+          { first: 'Set up your token', next: 'Configure name, symbol, total supply, and whether the token is mintable or has a burn mechanism.' },
+          { first: 'Configure staking', next: 'Set APY rates, lock-up periods, and slashing conditions if your app involves validators or stakers.' },
+          { first: 'Set governance rules', next: 'Define quorum percentages, voting periods, and proposal thresholds for on-chain governance.' },
+        ]}
+        tip={"If you're not sure about exact numbers, use the suggested defaults. These can be adjusted before deployment via a governance proposal."}
+      />
+
        {/* Background */}
-       <Box sx={{ position: 'absolute', inset: 0, opacity: 0.3, zIndex: -1, 
-          backgroundImage: theme.palette.mode === 'light' ? 'radial-gradient(#ccc 1px, transparent 1px)' : 'radial-gradient(#333 1px, transparent 1px)', 
-          backgroundSize: '24px 24px' 
+       <Box sx={{ position: 'absolute', inset: 0, opacity: 0.3, zIndex: -1,
+          backgroundImage: theme.palette.mode === 'light' ? 'radial-gradient(#ccc 1px, transparent 1px)' : 'radial-gradient(#333 1px, transparent 1px)',
+          backgroundSize: '24px 24px'
        }} />
 
        {/* Step Indicator */}
@@ -955,7 +970,16 @@ export default function Step3({ goPrev, goNext, projectId }: { goPrev?: () => vo
        <Box sx={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
           {/* Left Rail */}
           <PhaseSidebar>
-             <Stack spacing={1} sx={{ p: 2 }}>
+             <Box sx={{ px: 3, pb: 2 }}>
+               <Typography variant="overline" fontWeight={800} color="text.disabled" fontSize="0.6rem">STEP 4 OF 6</Typography>
+               <Typography variant="subtitle1" fontWeight={800}>Economics</Typography>
+               <Typography variant="caption" color="text.secondary">
+                 {projectType === 'blockchain'
+                   ? 'Define your token, staking rules, gas policy, and governance model.'
+                   : 'Set up monetization, payments, asset configuration, and compliance.'}
+               </Typography>
+             </Box>
+             <Stack spacing={1} sx={{ px: 2 }}>
                 {tabs.map(t => (
                    <PhaseItem key={t.key} active={activeTab === t.key} onClick={() => setActiveTab(t.key)}>
                       {t.icon}

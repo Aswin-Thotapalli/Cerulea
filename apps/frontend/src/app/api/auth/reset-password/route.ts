@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const now = new Date();
   const [row] = await db.select().from(verificationTokens)
     .where(eq(verificationTokens.token, token));
-  if (!row || row.expires < now || !row.identifier.startsWith("pwd:")) {
+  if (!row || new Date(row.expiresAt) < now || !row.identifier.startsWith("pwd:")) {
     return NextResponse.json({ error: "Token invalid or expired" }, { status: 400 });
   }
   const userId = row.identifier.replace("pwd:", "");
